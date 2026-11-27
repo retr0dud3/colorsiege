@@ -15,7 +15,7 @@ function spawnEnemy(color, x, delay, type, elite) {
 }
 function pickElite() { const k = Object.keys(ELITES); return k[(RNG() * k.length) | 0]; }
 function pickType() {
-  if (stage <= 1) return 'normal';           // stage 1 stays gentle: normals only
+  if (stage <= 1) return RNG() < PACING.stage1SprinterChance ? 'sprinter' : 'normal';   // v2.6 — λίγη ποικιλία από το stage 1
   const w = [['normal', 1], ['sprinter', 0.25], ['shifter', 0.2], ['tank', 0.15]];
   if (stage >= 2) { w.push(['splitter', 0.09], ['bomber', 0.08]); }   // variety from stage 2
   let sum = 0; for (const pair of w) sum += pair[1];

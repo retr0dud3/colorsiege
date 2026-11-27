@@ -48,19 +48,21 @@ function reset() {
   // v2.0
   stage = 1; phase = 'fight'; stageTimer = 0; warning = 0; warnSiren = 0;
   ultiCharge = 0; ultiCd = 0; shockwave = null; boss = null;
-  combo = 0; comboT = 0; surge = 0; surgeT = 0;
-  stageMod = null; modCoinMult = 1; streakFlash = 0;   // v2.1 — stage 1 has no modifier
+  combo = 0; comboT = 0; surge = 0;
+  surgeT = rand(PACING.surgeFirstMin, PACING.surgeFirstMax);   // v2.6 — το πρώτο SURGE σε τυχαίο χρόνο
+  stageMod = pickMod(stage); modCoinMult = (stageMod && stageMod.id === 'golden') ? stageMod.coinMul : 1; streakFlash = 0;   // v2.6 — mild modifier ήδη από stage 1
   lbSubmitted = false;                                  // v2.2 — ένα leaderboard submit ανά run
-  themeIdx = 0; themeFrom = 0; themeBlend = 1;
-  setSong(0);
+  themeIdx = (RNG() * THEMES.length) | 0; themeFrom = themeIdx; themeBlend = 1;   // v2.6 — τυχαίο theme κάθε run (seeded στο daily)
+  setSong(themeIdx);
   startMusic();
 }
 
 // ---------- Stage flow ----------
-// v2.1 — ένα τυχαίο modifier ανά stage (από stage 2+, seeded στο daily)
+// v2.1/v2.6 — τυχαίο modifier ανά stage. Stage 1: μόνο mild (golden/swarm/blackout), seeded στο daily
 function pickMod(st) {
-  if (st < 2) return null;
-  return MODIFIERS[(RNG() * MODIFIERS.length) | 0];
+  const pool = st <= 1 ? MODIFIERS.filter(m => m.mild) : MODIFIERS;
+  if (!pool.length) return null;
+  return pool[(RNG() * pool.length) | 0];
 }
 function startWarning() {
   phase = 'warning';

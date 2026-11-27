@@ -82,7 +82,10 @@ const PACING = {
   surgeDur: 5,           // πόσο κρατάει το surge (ταχύτερα spawns)
   comboWindow: 1.5,      // s για να κρατηθεί το combo
   // v2.1 — elites & kill-streak
-  eliteMinStage: 2, eliteChance: 0.07, streakStep: 5
+  eliteMinStage: 2, eliteChance: 0.07, streakStep: 5,
+  // v2.6 — variety από την 1η πίστα
+  stage1SprinterChance: 0.08,          // περιστασιακοί sprinters ήδη στο stage 1
+  surgeFirstMin: 6, surgeFirstMax: 14  // το πρώτο SURGE έρχεται σε τυχαίο χρόνο
 };
 
 // difficulty ramps with `elapsed` and `stage` (declared in game.js, read at runtime)
@@ -126,10 +129,10 @@ const TYPES = {
 // ---------- Stage modifiers (v2.1 — ένα τυχαίο ανά stage, από stage 2+) ----------
 const MODIFIERS = [
   { id: 'rush',     tint: '#ff3b5c', speedMul: 1.25 },   // εχθροί +25% ταχύτητα
-  { id: 'swarm',    tint: '#ff9a3c', intervalMul: 0.7 }, // spawns -30%
+  { id: 'swarm',    tint: '#ff9a3c', intervalMul: 0.7, mild: true }, // spawns -30%
   { id: 'armored',  tint: '#9fb4d8', hpBonus: 1 },       // εχθροί +1 HP
-  { id: 'golden',   tint: '#ffd000', coinMul: 2 },       // διπλά coins
-  { id: 'blackout', tint: '#7a6cff', dim: 0.38 }         // σκοτεινό πεδίο μάχης
+  { id: 'golden',   tint: '#ffd000', coinMul: 2, mild: true },       // διπλά coins
+  { id: 'blackout', tint: '#7a6cff', dim: 0.38, mild: true }         // σκοτεινό πεδίο μάχης
 ];
 
 // ---------- Elite enemies (v2.1 — σπάνιοι, με aura, από stage 2+) ----------
