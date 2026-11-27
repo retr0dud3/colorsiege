@@ -45,6 +45,9 @@ canvas {
   text-transform:uppercase;
   outline:none;
   z-index:10;
+  touch-action:auto;            /* επιτρέπει focus + πληκτρολόγιο στο κινητό */
+  user-select:text;
+  -webkit-user-select:text;
 }
 #callsign::placeholder { color:rgba(160,200,255,0.4); }
 body.base.rank #callsign { display:block; }

@@ -895,8 +895,8 @@ function draw() {
   ctx.lineWidth = 2;
   rr(14, WALL_Y, W - 28, WALL_H, 8);
   ctx.stroke();
-  // HP bar inside the wall — παχύτερη, με track
-  const hpW = (W - 28 - 16) * (wallHP / 100);
+  // HP bar inside the wall — παχύτερη, με track (scale ως προς το ΜΕΓΙΣΤΟ HP, όχι το 100)
+  const hpW = (W - 28 - 16) * (wallHP / META.wallHPMax);
   const pulse = wallHP < 30 ? 0.6 + 0.4 * Math.sin(elapsed * 10) : 1;
   ctx.save();
   rr(22, WALL_Y + WALL_H / 2 - 7, W - 28 - 16, 14, 7);
@@ -1248,10 +1248,14 @@ lbRefresh();
 const csInput = document.getElementById('callsign');
 if (csInput) {
   csInput.value = SAVE.name || '';
-  csInput.addEventListener('input', () => {
-    SAVE.name = csInput.value.toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 12) || SAVE.name;
-    persistSave();
-  });
+  const saveName = () => {
+    const v = csInput.value.toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 12);
+    if (v) { SAVE.name = v; persistSave(); }   // κρατάμε το παλιό αν το καθάρισε
+    else csInput.value = SAVE.name;
+  };
+  csInput.addEventListener('input', saveName);
+  csInput.addEventListener('change', saveName);   // iOS "Done"
+  csInput.addEventListener('blur', saveName);
 }
 let last = performance.now();
 function loop(t) {
