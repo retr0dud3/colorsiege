@@ -7,6 +7,7 @@
    ============================================================ */
 
 let state;          // 'base' | 'play' | 'over'
+let paused = false; // v2.9 — pause overlay (user-initiated, σαν το game over)
 let elapsed, wallHP, shakeMag, flashA, flashColor;
 let alarmTimer;
 let timeAlive;
@@ -52,6 +53,7 @@ function reset() {
   surgeT = rand(PACING.surgeFirstMin, PACING.surgeFirstMax);   // v2.6 — το πρώτο SURGE σε τυχαίο χρόνο
   stageMod = pickMod(stage); modCoinMult = (stageMod && stageMod.id === 'golden') ? stageMod.coinMul : 1; streakFlash = 0;   // v2.6 — mild modifier ήδη από stage 1
   lbSubmitted = false;                                  // v2.2 — ένα leaderboard submit ανά run
+  paused = false;                                       // v2.9
   themeIdx = (RNG() * THEMES.length) | 0; themeFrom = themeIdx; themeBlend = 1;   // v2.6 — τυχαίο theme κάθε run (seeded στο daily)
   setSong(themeIdx);
   startMusic();
@@ -116,6 +118,16 @@ function handleTap(p) {
     reset(); return;
   }
   if (Math.hypot(p.x - MUTE.x, p.y - MUTE.y) < 24) { setMuted(!muted); return; }
+  // v2.9 — pause / exit
+  if (state === 'play') {
+    if (paused) {
+      if (inRect(p, BASE_UI.pexitBtn)) { quitToBase(); return; }
+      paused = false; startMusic(); haptic(20);   // οπουδήποτε αλλιώς = resume
+      return;
+    }
+    if (inCircle(p, BASE_UI.pauseBtn)) { paused = true; stopMusic(); haptic(30); sTap(); return; }
+    if (inCircle(p, BASE_UI.exitBtn)) { quitToBase(); return; }
+  }
   // ulti bar (above the grid, attached under the wall)
   const ub = ULTI.bar;
   if (p.x >= ub.x - 10 && p.x <= ub.x + ub.w + 26 && p.y >= ub.y - 8 && p.y < GRID.y0) {
@@ -410,6 +422,11 @@ const BASE_UI = {
   start: { x: W / 2 - 110, y: 812, w: 220, h: 72 },
   daily: { x: W - 200, y: 96, w: 160, h: 44 },
   rank: { x: 180, y: 96, w: 140, h: 44 },   // v2.2 — toggle shop/leaderboard
+  // v2.9 — in-play top bar + pause overlay
+  pauseBtn: { x: W - 84, y: 30, r: 16 },
+  exitBtn:  { x: W - 124, y: 30, r: 16 },
+  resumeBtn: { x: W / 2 - 110, y: H / 2 + 20, w: 220, h: 64 },
+  pexitBtn:  { x: W / 2 - 110, y: H / 2 + 100, w: 220, h: 56 },
   rows: UPGRADES.map((u, i) => ({ x: 36 + (i % 2) * 234, y: 214 + Math.floor(i / 2) * 72, w: 226, h: 64, id: u.id })),   // v2.1: 2-column grid (7 upgrades)
   cosSwatches: COSMETICS.map((c, i) => ({ x: 36 + i * 122, y: 612, w: 110, h: 60, id: c.id })),
   achY: 706,
@@ -419,6 +436,15 @@ const BASE_UI = {
 };
 function inRect(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
 function inCircle(p, c) { return Math.hypot(p.x - c.x, p.y - c.y) <= c.r; }
+// v2.9 — έξοδος από run zurück στο BASE (τα coins του run γίνονται bank, χωρίς game-over/leaderboard submit)
+function quitToBase() {
+  paused = false;
+  try { bankRun(); } catch (e) {}
+  stopMusic();
+  state = 'base';
+  baseTab = 'shop';
+  lbRefresh();
+}
 function beginRun(challenge) {
   challengeMode = challenge;
   if (challenge) seedRNG(dateSeed()); else RNG = Math.random;
@@ -543,13 +569,13 @@ function drawBase() {
   ctx.shadowBlur = 0;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
 
-  // coins + best
-  ctx.beginPath(); ctx.arc(W - 168, 112, 11, 0, Math.PI * 2);
+  // coins + best — v2.9: τα coins πάνω δεξιά (πάνω από το DAILY, όχι πάνω του)
+  ctx.beginPath(); ctx.arc(W - 146, 28, 10, 0, Math.PI * 2);
   ctx.fillStyle = '#ffd000'; ctx.fill();
-  ctx.fillStyle = '#0a0e1a'; ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('$', W - 168, 117);
-  ctx.textAlign = 'right'; ctx.fillStyle = '#ffd000'; ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText(String(SAVE.coins), W - 40, 121);
+  ctx.fillStyle = '#0a0e1a'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('$', W - 146, 32);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#ffd000'; ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.fillText(String(SAVE.coins), W - 30, 34);
   ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '600 14px system-ui, sans-serif';
   ctx.fillText('BEST STAGE ' + SAVE.best, W / 2, 152);
 
@@ -1118,6 +1144,29 @@ function draw() {
   // mute toggle (top-right corner)
   drawMute();
 
+  // v2.9 — pause + exit buttons (top bar, μόνο στο play)
+  if (state === 'play' && !paused) {
+    for (const [btn, kind] of [[BASE_UI.pauseBtn, 'pause'], [BASE_UI.exitBtn, 'exit']]) {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(btn.x, btn.y, btn.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10,16,32,0.65)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(160,200,255,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.strokeStyle = '#cfe6ff'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      if (kind === 'pause') {
+        ctx.beginPath();
+        ctx.moveTo(btn.x - 4, btn.y - 7); ctx.lineTo(btn.x - 4, btn.y + 7);
+        ctx.moveTo(btn.x + 4, btn.y - 7); ctx.lineTo(btn.x + 4, btn.y + 7);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(btn.x - 6, btn.y - 6); ctx.lineTo(btn.x + 6, btn.y + 6);
+        ctx.moveTo(btn.x + 6, btn.y - 6); ctx.lineTo(btn.x - 6, btn.y + 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   ctx.restore(); // end shake
 
   // soft retro screen texture: scanlines + vignette (pre-rendered, full-res)
@@ -1189,6 +1238,45 @@ function draw() {
     ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = '#00d2ff'; ctx.font = 'bold 18px system-ui, sans-serif';
     ctx.fillText('BASE', bb.x + bb.w / 2, bb.y + 29);
+    ctx.restore();
+  }
+
+  // v2.9 — pause overlay (user-initiated, πάνω από όλα)
+  if (state === 'play' && paused) {
+    ctx.fillStyle = 'rgba(4,6,13,0.72)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.textAlign = 'center';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '8px';
+    ctx.shadowColor = '#00d2ff'; ctx.shadowBlur = 24;
+    ctx.fillStyle = '#00d2ff';
+    ctx.font = 'bold 44px system-ui, sans-serif';
+    ctx.fillText('PAUSED', W / 2, H / 2 - 20);
+    ctx.shadowBlur = 0;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    // RESUME
+    const rb = BASE_UI.resumeBtn;
+    const pulse = 1 + 0.03 * Math.sin(elapsed * 4);
+    ctx.save();
+    ctx.translate(rb.x + rb.w / 2, rb.y + rb.h / 2); ctx.scale(pulse, pulse);
+    ctx.shadowColor = '#3dff8f'; ctx.shadowBlur = 18;
+    rr(rb.x - rb.w / 2, rb.y - rb.h / 2, rb.w, rb.h, 14);
+    ctx.fillStyle = 'rgba(61,255,143,0.16)'; ctx.fill();
+    ctx.strokeStyle = '#3dff8f'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#3dff8f'; ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.fillText('RESUME', 0, 7);
+    ctx.restore();
+    // EXIT TO MENU
+    const eb = BASE_UI.pexitBtn;
+    rr(eb.x, eb.y, eb.w, eb.h, 14);
+    ctx.fillStyle = 'rgba(255,59,92,0.14)'; ctx.fill();
+    ctx.strokeStyle = '#ff3b5c'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#ff3b5c'; ctx.font = 'bold 18px system-ui, sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
+    ctx.fillText('EXIT TO MENU', eb.x + eb.w / 2, eb.y + 36);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '600 12px system-ui, sans-serif';
+    ctx.fillText('tap anywhere else to resume', W / 2, eb.y + eb.h + 30);
     ctx.restore();
   }
 }
@@ -1265,7 +1353,7 @@ function loop(t) {
     document.body.classList.toggle('base', state === 'base');
     document.body.classList.toggle('rank', state === 'base' && baseTab === 'rank');
   }
-  update(dt);
+  if (!paused) update(dt);   // v2.9 — pause: πάγωμα update, το draw συνεχίζει
   draw();
   requestAnimationFrame(loop);
 }
