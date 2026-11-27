@@ -25,6 +25,7 @@ let stageTimer, warning, warnSiren;
 let ultiCharge, shockwave;
 let themeIdx, themeFrom, themeBlend;
 let baseTab = 'shop';         // v2.2 BASE tabs: 'shop' | 'rank'
+let lbTimer = 0;              // auto-refresh leaderboard στο BASE
 
 function reset() {
   stopMusic();
@@ -143,7 +144,14 @@ window.addEventListener('keydown', e => {
 // ---------- Update ----------
 function update(dt) {
   elapsed += dt;   // advances in menus too (for UI pulses)
-  if (state !== 'play') return;
+  if (state !== 'play') {
+    // v2.4 — auto-refresh του leaderboard όσο είμαστε στο BASE
+    if (state === 'base') {
+      lbTimer -= dt;
+      if (lbTimer <= 0) { lbTimer = 10; if (LB.enabled) lbRefresh(); }
+    }
+    return;
+  }
   timeAlive += dt;
 
   // stage-clear banner timer
@@ -423,6 +431,10 @@ function handleBaseTap(p) {
     haptic(20);
     return;
   }
+  if (baseTab === 'rank' && p.y >= 200 && p.y <= 780 && p.x >= 30 && p.x <= W - 30) {   // tap στο panel = refresh
+    lbRefresh();
+    return;
+  }
   for (const row of BASE_UI.rows) {
     if (inRect(p, row)) { if (buyUpgrade(row.id)) haptic(30); else sError(); return; }
   }
@@ -464,7 +476,7 @@ function drawUpgradeIcon(kind, x, y, col) {
 }
 // v2.2 — leaderboard panel (BASE rank tab)
 function drawRankPanel(bc) {
-  const px = 36, py = 200, pw = 468, ph = 492;
+  const px = 36, py = 272, pw = 468, ph = 402;
   ctx.fillStyle = 'rgba(13,18,36,0.9)';
   rr(px, py, pw, ph, 12); ctx.fill();
   ctx.strokeStyle = 'rgba(140,180,255,0.25)'; ctx.lineWidth = 2;
@@ -473,36 +485,39 @@ function drawRankPanel(bc) {
   ctx.fillStyle = bc.line; ctx.shadowColor = bc.line; ctx.shadowBlur = 12;
   ctx.font = 'bold 18px system-ui, sans-serif';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
-  ctx.fillText(LB.enabled ? 'GLOBAL RANK' : 'LOCAL RANK', px + pw / 2, py + 32);
+  ctx.fillText(LB.enabled ? 'GLOBAL RANK' : 'LOCAL RANK', px + pw / 2, py + 30);
   ctx.shadowBlur = 0;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  const rows = LB.entries.length ? LB.entries.slice(0, 10)
-    : todayBoard().slice(0, 10).map(e => ({ name: 'YOU', stage: e.stage, secs: e.secs }));
+  // callsign label (το input είναι DOM element ακριβώς πάνω από το panel)
+  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 11px system-ui, sans-serif';
+  ctx.fillText('CALLSIGN ↑ — tap panel to refresh', px + pw / 2, py + 50);
+  const rows = LB.entries.length ? LB.entries.slice(0, 8)
+    : todayBoard().slice(0, 8).map(e => ({ name: 'YOU', stage: e.stage, secs: e.secs }));
   if (!rows.length) {
     ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText('no runs yet — go play!', px + pw / 2, py + 80);
+    ctx.fillText(LB.enabled ? 'no scores yet — be the first!' : 'no runs yet — go play!', px + pw / 2, py + 92);
   }
   rows.forEach((e, i) => {
-    const y = py + 52 + i * 42;
+    const y = py + 66 + i * 40;
     const me = LB.enabled && SAVE.lbBest && e.stage === SAVE.lbBest.stage && e.secs === SAVE.lbBest.secs;
     ctx.textAlign = 'left';
     ctx.fillStyle = i === 0 ? '#ffd000' : 'rgba(255,255,255,0.6)';
     ctx.font = 'bold 15px system-ui, sans-serif';
-    ctx.fillText((i + 1) + '.', px + 16, y + 17);
+    ctx.fillText((i + 1) + '.', px + 16, y + 16);
     ctx.fillStyle = me ? '#3dff8f' : (i === 0 ? '#ffd000' : 'rgba(255,255,255,0.9)');
-    ctx.fillText(String(e.name || 'PLAYER').slice(0, 12), px + 48, y + 17);
+    ctx.fillText(String(e.name || 'PLAYER').slice(0, 12), px + 48, y + 16);
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('S' + e.stage + ' · ' + e.secs + 's', px + pw - 16, y + 17);
+    ctx.fillText('S' + e.stage + ' · ' + e.secs + 's', px + pw - 16, y + 16);
   });
   ctx.textAlign = 'center';
   if (LB.enabled && SAVE.lbBest && LB.rank > 0) {
     ctx.fillStyle = '#00d2ff'; ctx.font = 'bold 14px system-ui, sans-serif';
-    ctx.fillText('YOU: #' + LB.rank + '  (S' + SAVE.lbBest.stage + ' · ' + SAVE.lbBest.secs + 's)', px + pw / 2, py + ph - 14);
+    ctx.fillText('YOU: #' + LB.rank + '  (S' + SAVE.lbBest.stage + ' · ' + SAVE.lbBest.secs + 's)', px + pw / 2, py + ph - 12);
   } else if (!LB.enabled) {
     ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.font = '600 11px system-ui, sans-serif';
-    ctx.fillText('local board — add Firebase config for the global one', px + pw / 2, py + ph - 14);
+    ctx.fillText(LB.error ? ('offline: ' + LB.error) : 'local board — no Firebase config', px + pw / 2, py + ph - 12);
   }
 }
 function drawBase() {
@@ -1209,6 +1224,13 @@ function resize() {
   const s = Math.min(aw / W, ah / H);
   canvas.style.width = (W * s) + 'px';
   canvas.style.height = (H * s) + 'px';
+  // v2.4 — το callsign input μένει πάντα μέσα στο canvas frame (πάνω από το rank panel)
+  const csEl = document.getElementById('callsign');
+  if (csEl) {
+    const r = canvas.getBoundingClientRect();
+    csEl.style.left = (r.left + r.width / 2) + 'px';
+    csEl.style.top = (r.top + r.height * (232 / 960)) + 'px';
+  }
 }
 window.addEventListener('resize', resize);
 resize();
@@ -1233,7 +1255,10 @@ let last = performance.now();
 function loop(t) {
   const dt = Math.min(0.033, (t - last) / 1000);
   last = t;
-  if (document.body) document.body.classList.toggle('base', state === 'base');
+  if (document.body) {
+    document.body.classList.toggle('base', state === 'base');
+    document.body.classList.toggle('rank', state === 'base' && baseTab === 'rank');
+  }
   update(dt);
   draw();
   requestAnimationFrame(loop);

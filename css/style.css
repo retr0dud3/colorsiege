@@ -25,18 +25,19 @@ canvas {
   box-shadow:0 0 60px rgba(0,210,255,0.12), 0 0 120px rgba(255,59,92,0.08);
   border-radius:8px;
 }
-/* callsign input — only visible on the BASE (menu) screen */
+/* callsign input — visible only on the BASE → RANK tab, positioned over the canvas by JS */
 #callsign {
   display:none;
   position:fixed;
-  top:calc(10px + var(--sat));
+  top:20%;
   left:50%;
   transform:translateX(-50%);
-  width:180px;
+  width:170px;
   padding:7px 12px;
-  background:rgba(13,18,36,0.92);
-  border:1.5px solid rgba(0,210,255,0.5);
+  background:rgba(13,18,36,0.95);
+  border:1.5px solid #00d2ff;
   border-radius:10px;
+  box-shadow:0 0 18px rgba(0,210,255,0.35);
   color:#00d2ff;
   font:bold 14px system-ui, sans-serif;
   letter-spacing:2px;
@@ -46,4 +47,4 @@ canvas {
   z-index:10;
 }
 #callsign::placeholder { color:rgba(160,200,255,0.4); }
-body.base #callsign { display:block; }
+body.base.rank #callsign { display:block; }

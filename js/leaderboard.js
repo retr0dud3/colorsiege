@@ -5,16 +5,20 @@
    Αν λείπει το FIREBASE_CONFIG ή το firebase SDK, πέφτει σε local cache.
    ============================================================ */
 
-let LB = { entries: [], rank: 0, loadedAt: 0, enabled: false, db: null };
+let LB = { entries: [], rank: 0, loadedAt: 0, enabled: false, db: null, error: null };
 let lbSubmitted = false;   // ένα submit ανά run
 
 function lbInit() {
   LB.enabled = LEADERBOARD.enabled && typeof firebase !== 'undefined';
-  if (!LB.enabled) { LB.entries = (SAVE && SAVE.lbCache) || []; return; }
+  if (!LB.enabled) {
+    LB.entries = (SAVE && SAVE.lbCache) || [];
+    if (LEADERBOARD.enabled && typeof firebase === 'undefined') LB.error = 'firebase SDK blocked/offline';
+    return;
+  }
   try {
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     LB.db = firebase.database().ref(LEADERBOARD.node);
-  } catch (e) { LB.enabled = false; }
+  } catch (e) { LB.enabled = false; LB.error = String((e && e.message) || e); }
 }
 function lbScore(stage, secs) { return stage * LEADERBOARD.scoreBase + Math.min(secs, 99999); }
 
