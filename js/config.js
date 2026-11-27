@@ -191,11 +191,11 @@ const COSMETICS = [
 // Βάλε εδώ το config του Firebase project σου:
 // console.firebase.google.com → project → Project settings → Your apps → Web app → SDK setup and configuration
 const FIREBASE_CONFIG = {
-  apiKey: 'PASTE_API_KEY',
-  authDomain: 'PASTE_PROJECT.firebaseapp.com',
-  databaseURL: 'https://PASTE_PROJECT-default-rtdb.firebaseio.com',
-  projectId: 'PASTE_PROJECT',
-  appId: 'PASTE_APP_ID'
+  apiKey: "AIzaSyAxf5TDRAc4Ui216Y4JUVDgVc_4dm--0oY",
+  authDomain: "colorsiege-lb-7f3a.firebaseapp.com",
+  databaseURL: "https://colorsiege-lb-7f3a-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "colorsiege-lb-7f3a",
+  appId: "1:186769047837:web:409ffef88d0af14375e1f4"
 };
 const LEADERBOARD = {
   node: 'leaderboard',
