@@ -15,6 +15,10 @@ function loadSave() {
   if (typeof SAVE.coins !== 'number') SAVE.coins = 0;
   if (typeof SAVE.best !== 'number') SAVE.best = 0;
   if (typeof SAVE.seenIntro !== 'boolean') SAVE.seenIntro = false;
+  // v2.2 — callsign + leaderboard cache/best
+  if (typeof SAVE.name !== 'string' || !SAVE.name) SAVE.name = 'PLAYER-' + Math.random().toString(16).slice(2, 6).toUpperCase();
+  if (!Array.isArray(SAVE.lbCache)) SAVE.lbCache = [];
+  if (!SAVE.lbBest) SAVE.lbBest = null;
   if (!SAVE.upgrades) SAVE.upgrades = {};
   if (!SAVE.stats) SAVE.stats = { kills: 0, bosses: 0, ultis: 0 };
   if (!SAVE.ach) SAVE.ach = {};

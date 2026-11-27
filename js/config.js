@@ -187,6 +187,25 @@ const COSMETICS = [
   { id: 'gold',    name: 'GOLD',    cost: 250, color: '#ffd000' }
 ];
 
+// ---------- Global leaderboard (Firebase Realtime Database, optional) ----------
+// Βάλε εδώ το config του Firebase project σου:
+// console.firebase.google.com → project → Project settings → Your apps → Web app → SDK setup and configuration
+const FIREBASE_CONFIG = {
+  apiKey: 'PASTE_API_KEY',
+  authDomain: 'PASTE_PROJECT.firebaseapp.com',
+  databaseURL: 'https://PASTE_PROJECT-default-rtdb.firebaseio.com',
+  projectId: 'PASTE_PROJECT',
+  appId: 'PASTE_APP_ID'
+};
+const LEADERBOARD = {
+  node: 'leaderboard',
+  topN: 20,            // πόσες θέσεις φορτώνουμε
+  maxStored: 100,      // prune πέρα από τις 100 καλύτερες
+  // score = stage * scoreBase + secs → ενιαίο sortable κλειδί (RTDB single-key orderBy)
+  scoreBase: 100000,
+  enabled: FIREBASE_CONFIG.apiKey !== 'PASTE_API_KEY'
+};
+
 // ---------- Achievements (auto-unlock, +25 coins each) ----------
 const ACHIEVEMENTS = [
   { id: 'k1',   name: 'FIRST BLOOD',   stat: 'kills',  n: 1   },

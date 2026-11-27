@@ -24,6 +24,7 @@ let stage, phase;             // phase: 'fight' | 'warning' | 'boss'
 let stageTimer, warning, warnSiren;
 let ultiCharge, shockwave;
 let themeIdx, themeFrom, themeBlend;
+let baseTab = 'shop';         // v2.2 BASE tabs: 'shop' | 'rank'
 
 function reset() {
   stopMusic();
@@ -48,6 +49,7 @@ function reset() {
   ultiCharge = 0; ultiCd = 0; shockwave = null; boss = null;
   combo = 0; comboT = 0; surge = 0; surgeT = 0;
   stageMod = null; modCoinMult = 1; streakFlash = 0;   // v2.1 — stage 1 has no modifier
+  lbSubmitted = false;                                  // v2.2 — ένα leaderboard submit ανά run
   themeIdx = 0; themeFrom = 0; themeBlend = 1;
   setSong(0);
   startMusic();
@@ -273,6 +275,14 @@ function gameOver() {
   haptic([100, 60, 100]);
   lastBanked = bankRun();   // save.js — bank run coins + best stage
   dailySubmit();            // save.js — daily challenge leaderboard entry
+  // v2.2 — global leaderboard: best run + submit + refresh
+  const secs = Math.floor(timeAlive);
+  if (!SAVE.lbBest || stage > SAVE.lbBest.stage || (stage === SAVE.lbBest.stage && secs > SAVE.lbBest.secs)) {
+    SAVE.lbBest = { stage, secs, score: lbScore(stage, secs) };
+    persistSave();
+  }
+  lbSubmit(stage, secs);
+  lbRefresh();
   shakeMag = 26;
   flashA = 0.7; flashColor = '#ff3b5c';
   burst(W / 2, WALL_Y - 40, '#ff3b5c', 40, 420);
@@ -389,6 +399,7 @@ function drawThemeDeco(bc, t) {
 const BASE_UI = {
   start: { x: W / 2 - 110, y: 812, w: 220, h: 72 },
   daily: { x: W - 200, y: 96, w: 160, h: 44 },
+  rank: { x: 180, y: 96, w: 140, h: 44 },   // v2.2 — toggle shop/leaderboard
   rows: UPGRADES.map((u, i) => ({ x: 36 + (i % 2) * 234, y: 214 + Math.floor(i / 2) * 72, w: 226, h: 64, id: u.id })),   // v2.1: 2-column grid (7 upgrades)
   cosSwatches: COSMETICS.map((c, i) => ({ x: 36 + i * 122, y: 612, w: 110, h: 60, id: c.id })),
   achY: 706,
@@ -406,6 +417,12 @@ function beginRun(challenge) {
 function handleBaseTap(p) {
   if (inRect(p, BASE_UI.start)) { beginRun(false); return; }
   if (inRect(p, BASE_UI.daily)) { beginRun(true); return; }
+  if (inRect(p, BASE_UI.rank)) {   // v2.2 — shop <-> leaderboard tab
+    baseTab = baseTab === 'shop' ? 'rank' : 'shop';
+    if (baseTab === 'rank') lbRefresh();
+    haptic(20);
+    return;
+  }
   for (const row of BASE_UI.rows) {
     if (inRect(p, row)) { if (buyUpgrade(row.id)) haptic(30); else sError(); return; }
   }
@@ -444,6 +461,49 @@ function drawUpgradeIcon(kind, x, y, col) {
     ctx.closePath(); ctx.fill();
   }
   ctx.restore();
+}
+// v2.2 — leaderboard panel (BASE rank tab)
+function drawRankPanel(bc) {
+  const px = 36, py = 200, pw = 468, ph = 492;
+  ctx.fillStyle = 'rgba(13,18,36,0.9)';
+  rr(px, py, pw, ph, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,180,255,0.25)'; ctx.lineWidth = 2;
+  rr(px, py, pw, ph, 12); ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = bc.line; ctx.shadowColor = bc.line; ctx.shadowBlur = 12;
+  ctx.font = 'bold 18px system-ui, sans-serif';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
+  ctx.fillText(LB.enabled ? 'GLOBAL RANK' : 'LOCAL RANK', px + pw / 2, py + 32);
+  ctx.shadowBlur = 0;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  const rows = LB.entries.length ? LB.entries.slice(0, 10)
+    : todayBoard().slice(0, 10).map(e => ({ name: 'YOU', stage: e.stage, secs: e.secs }));
+  if (!rows.length) {
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 14px system-ui, sans-serif';
+    ctx.fillText('no runs yet — go play!', px + pw / 2, py + 80);
+  }
+  rows.forEach((e, i) => {
+    const y = py + 52 + i * 42;
+    const me = LB.enabled && SAVE.lbBest && e.stage === SAVE.lbBest.stage && e.secs === SAVE.lbBest.secs;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = i === 0 ? '#ffd000' : 'rgba(255,255,255,0.6)';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.fillText((i + 1) + '.', px + 16, y + 17);
+    ctx.fillStyle = me ? '#3dff8f' : (i === 0 ? '#ffd000' : 'rgba(255,255,255,0.9)');
+    ctx.fillText(String(e.name || 'PLAYER').slice(0, 12), px + 48, y + 17);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.fillText('S' + e.stage + ' · ' + e.secs + 's', px + pw - 16, y + 17);
+  });
+  ctx.textAlign = 'center';
+  if (LB.enabled && SAVE.lbBest && LB.rank > 0) {
+    ctx.fillStyle = '#00d2ff'; ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.fillText('YOU: #' + LB.rank + '  (S' + SAVE.lbBest.stage + ' · ' + SAVE.lbBest.secs + 's)', px + pw / 2, py + ph - 14);
+  } else if (!LB.enabled) {
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillText('local board — add Firebase config for the global one', px + pw / 2, py + ph - 14);
+  }
 }
 function drawBase() {
   const bc = bgColors(elapsed);
@@ -493,6 +553,17 @@ function drawBase() {
   ctx.fillText('SOUND', BASE_UI.mute.x, BASE_UI.mute.y + 40);
   ctx.fillText('HAPTIC', hc.x, hc.y + 40);
 
+  // v2.2 — RANK/SHOP toggle button (always visible)
+  const rb = BASE_UI.rank;
+  rr(rb.x, rb.y, rb.w, rb.h, 10);
+  ctx.fillStyle = baseTab === 'rank' ? 'rgba(0,210,255,0.22)' : 'rgba(0,210,255,0.10)'; ctx.fill();
+  ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#00d2ff'; ctx.font = 'bold 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+  ctx.fillText(baseTab === 'rank' ? 'SHOP' : 'RANK', rb.x + rb.w / 2, rb.y + 28);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+
+  if (baseTab === 'shop') {
   // upgrade rows (v2.1 — 2-column compact cards)
   ctx.textAlign = 'left';
   for (const row of BASE_UI.rows) {
@@ -563,6 +634,9 @@ function drawBase() {
     ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(equipped ? 'ON' : (owned ? 'OWN' : c.cost + '$'), sw.x + sw.w / 2, sw.y + 52);
     ctx.globalAlpha = 1;
+  }
+  } else {
+    drawRankPanel(bc);   // v2.2 — leaderboard tab
   }
 
   // achievements pips
@@ -1065,6 +1139,25 @@ function draw() {
     ctx.fillText('STAGE ' + stage, W / 2, H / 2 + 30);
     ctx.fillStyle = '#ffd000';
     ctx.fillText('+' + lastBanked + ' COINS', W / 2, H / 2 + 58);
+    // v2.2 — mini global leaderboard on the game-over screen
+    if (LB.entries.length) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.font = '600 12px system-ui, sans-serif';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
+      ctx.fillText(LB.enabled ? 'GLOBAL TOP' : 'LOCAL TOP', W / 2, H / 2 + 92);
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      LB.entries.slice(0, 5).forEach((e, i) => {
+        const y = H / 2 + 112 + i * 18;
+        ctx.fillStyle = i === 0 ? '#ffd000' : 'rgba(255,255,255,0.8)';
+        ctx.font = (i === 0 ? 'bold ' : '600 ') + '13px system-ui, sans-serif';
+        ctx.fillText((i + 1) + '. ' + String(e.name || 'PLAYER').slice(0, 12) + '  S' + e.stage + ' · ' + e.secs + 's', W / 2, y);
+      });
+      if (LB.enabled && SAVE.lbBest && LB.rank > 0) {
+        ctx.fillStyle = '#00d2ff'; ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.fillText('YOU #' + LB.rank + ' — S' + SAVE.lbBest.stage + ' · ' + SAVE.lbBest.secs + 's', W / 2, H / 2 + 112 + 5 * 18 + 4);
+      }
+    }
     ctx.globalAlpha = 0.6 + 0.4 * Math.sin(elapsed * 4);
     ctx.fillStyle = '#00d2ff';
     if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
@@ -1125,10 +1218,22 @@ loadSave();
 applyMeta();
 reset();
 state = 'base';
+// v2.2 — leaderboard init/refresh + callsign input
+lbInit();
+lbRefresh();
+const csInput = document.getElementById('callsign');
+if (csInput) {
+  csInput.value = SAVE.name || '';
+  csInput.addEventListener('input', () => {
+    SAVE.name = csInput.value.toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 12) || SAVE.name;
+    persistSave();
+  });
+}
 let last = performance.now();
 function loop(t) {
   const dt = Math.min(0.033, (t - last) / 1000);
   last = t;
+  if (document.body) document.body.classList.toggle('base', state === 'base');
   update(dt);
   draw();
   requestAnimationFrame(loop);
