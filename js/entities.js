@@ -1,0 +1,456 @@
+'use strict';
+/* ============================================================
+   ColorSiege v2.0 — entities.js
+   Enemies (normal/sprinter/tank/shifter + per-stage boss),
+   projectiles, particles, super bomb, entity drawing
+   ============================================================ */
+
+let enemies, projectiles, particles, pendingSpawns, floaters;
+let spawnTimer;
+let boss;           // active boss enemy object or null
+
+// ---------- Spawning ----------
+function spawnEnemy(color, x, delay, type, elite) {
+  pendingSpawns.push({ color, x, delay: delay || 0, type: type || 'normal', elite: elite || null });
+}
+function pickElite() { const k = Object.keys(ELITES); return k[(RNG() * k.length) | 0]; }
+function pickType() {
+  if (stage <= 1) return 'normal';           // stage 1 stays gentle: normals only
+  const w = [['normal', 1], ['sprinter', 0.25], ['shifter', 0.2], ['tank', 0.15]];
+  if (stage >= 2) { w.push(['splitter', 0.09], ['bomber', 0.08]); }   // variety from stage 2
+  let sum = 0; for (const pair of w) sum += pair[1];
+  let r = RNG() * sum;
+  for (const pair of w) { r -= pair[1]; if (r <= 0) return pair[0]; }
+  return 'normal';
+}
+function spawnTick(dt) {
+  // regular spawns pause during boss phase, but pending spawns (boss minions) always process
+  if (phase !== 'boss') {
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      const d = difficulty();
+      const im = (stageMod && stageMod.intervalMul) ? stageMod.intervalMul : 1;   // v2.1 SWARM modifier
+      spawnTimer = d.interval * im * (surge > 0 ? 0.5 : 1) * rand(PACING.intervalJitter[0], PACING.intervalJitter[1]);
+      if (Math.random() < d.groupChance) {
+        // tight group of same color — bait for a Super Bomb (normals)
+        const color = randColor();
+        const n = PACING.groupSizeMin + ((Math.random() * PACING.groupSizeVar) | 0); // 3..5
+        const baseX = rand(PACING.groupBaseMin, PACING.groupBaseMax);
+        for (let i = 0; i < n; i++) {
+          const x = Math.max(PACING.groupXMin, Math.min(PACING.groupXMax, baseX + rand(-PACING.groupSpread, PACING.groupSpread)));
+          spawnEnemy(color, x, i * rand(PACING.groupDelay[0], PACING.groupDelay[1]), 'normal');
+        }
+      } else {
+        const t = pickType();
+        // v2.1 — elite spawn (stage 2+, single spawns only)
+        const elite = (stage >= PACING.eliteMinStage && t !== 'mini' && RNG() < PACING.eliteChance) ? pickElite() : null;
+        spawnEnemy(randColor(), rand(30, W - 30), 0, t, elite);
+      }
+    }
+  }
+  for (let i = pendingSpawns.length - 1; i >= 0; i--) {
+    const p = pendingSpawns[i];
+    p.delay -= dt;
+    if (p.delay <= 0) {
+      const T = TYPES[p.type] || TYPES.normal;
+      // v2.1 — ARMORED modifier (+1 HP), RUSH modifier (+speed), elite (x2 HP, bigger)
+      let hp = T.hp + ((stageMod && stageMod.id === 'armored' && p.type !== 'boss') ? 1 : 0);
+      let r = T.r;
+      if (p.elite) { hp = Math.round(hp * 2); r = T.r + 4; }
+      const rushMul = (stageMod && stageMod.id === 'rush') ? stageMod.speedMul : 1;
+      enemies.push({
+        x: p.x, y: PACING.enemySpawnY, r,
+        color: p.color, hp, maxHp: hp,
+        type: p.type, elite: p.elite || null, boost: 1, rage: 1,
+        speed: difficulty().speed * T.speed * rushMul * rand(PACING.speedVar[0], PACING.speedVar[1]),
+        wobble: Math.random() * Math.PI * 2,
+        colorT: T.colorEvery || 0
+      });
+      pendingSpawns.splice(i, 1);
+    }
+  }
+}
+
+// ---------- Surge burst (rhythm event) ----------
+function surgeBurst() {
+  const color = randColor();
+  const n = 4 + ((RNG() * 3) | 0);
+  const baseX = rand(60, W - 60);
+  for (let i = 0; i < n; i++) {
+    spawnEnemy(color, Math.max(26, Math.min(W - 26, baseX + rand(-70, 70))), i * 0.1, 'normal');
+  }
+}
+
+// ---------- Boss ----------
+function spawnBoss() {
+  const alt = stage % 3 === 0;   // every 3rd stage: variant boss (tankier, faster shield shift, more minions)
+  let hp = STAGES.bossBaseHP + STAGES.bossHPPerStage * (stage - 1);
+  if (alt) hp = Math.round(hp * 1.25);
+  const color = randColor();
+  boss = {
+    type: 'boss', x: W / 2, y: 110, r: TYPES.boss.r,
+    color, shieldColor: color,
+    hp, maxHp: hp, shieldHits: 0,
+    shieldEvery: alt ? 4 : STAGES.bossShieldEvery,
+    minionEvery: alt ? 2.5 : STAGES.bossMinionEvery,
+    variant: alt ? 'alt' : 'std',
+    speed: 0, wobble: 0, sway: 0, minionT: alt ? 2.5 : STAGES.bossMinionEvery, colorT: 0
+  };
+  enemies.push(boss);
+}
+function bossTick(e, dt) {
+  e.sway += dt;
+  e.x = W / 2 + Math.sin(e.sway * 0.7) * 120;
+  e.y = 120 + Math.sin(e.sway * 1.3) * 28;
+  e.minionT -= dt;
+  if (e.minionT <= 0) {
+    e.minionT = e.minionEvery || STAGES.bossMinionEvery;
+    for (let k = 0; k < STAGES.bossMinions; k++) {
+      spawnEnemy(randColor(), e.x + rand(-60, 60), 0.2 + k * 0.2, Math.random() < 0.5 ? 'normal' : 'sprinter');
+    }
+  }
+}
+function bossShieldShift(e) {
+  let nc; do { nc = randColor(); } while (nc === e.shieldColor);
+  e.shieldColor = nc; e.color = nc;
+  burst(e.x, e.y, PALETTE[nc], 16, 300);
+  sMerge();
+}
+
+// ---------- Projectiles ----------
+function projectileTick(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    if (!p.target || p.target.hp <= 0) { p.y -= p.speed * dt; if (p.y < -30) projectiles.splice(i, 1); continue; }
+    const dx = p.target.x - p.x, dy = p.target.y - p.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < PACING.hitDist + p.target.r * 0.5) {
+      const tgt = p.target;
+      if (tgt.type === 'boss') {
+        if (tgt.shieldColor === p.color) {
+          tgt.hp--; tgt.shieldHits++;
+          burst(tgt.x, tgt.y, p.color, 10, 260);
+          floater(tgt.x, tgt.y - tgt.r - 10, '1', PALETTE[tgt.shieldColor], 14);   // v2.1 damage number
+          sBossHit();
+          shakeMag = Math.min(20, shakeMag + 3);
+          if (tgt.shieldHits >= (tgt.shieldEvery || STAGES.bossShieldEvery)) { tgt.shieldHits = 0; if (boss.hp > 0) bossShieldShift(tgt); }
+        } else {
+          burst(tgt.x, tgt.y, '#aaaaaa', 4, 120);   // blocked by shield
+          sBlock();
+        }
+      } else {
+        tgt.hp--;
+        burst(tgt.x, tgt.y, p.color, 6, 160);
+        floater(tgt.x + rand(-6, 6), tgt.y - tgt.r - 6, '1', 'rgba(255,255,255,0.9)', 12);   // v2.1 damage number
+        sHit();
+        shakeMag = Math.min(20, shakeMag + 1.5);
+      }
+      projectiles.splice(i, 1);
+      continue;
+    }
+    p.x += dx / dist * p.speed * dt;
+    p.y += dy / dist * p.speed * dt;
+    // v2.1 — projectile trail
+    p.trail = p.trail || [];
+    p.trail.push({ x: p.x, y: p.y });
+    if (p.trail.length > 6) p.trail.shift();
+  }
+}
+
+// ---------- Enemies ----------
+function enemyTick(dt) {
+  // v2.1 — elite auras (haste / healer) υπολογίζονται πριν την κίνηση
+  for (const e of enemies) e.boost = 1;
+  for (const e of enemies) {
+    if (!e.elite || e.hp <= 0 || e.type === 'boss') continue;
+    const E = ELITES[e.elite];
+    if (!E) continue;
+    if (e.elite === 'haste') {
+      for (const o of enemies) if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < E.aura) o.boost *= E.speedMul;
+    } else if (e.elite === 'healer') {
+      e.healT = (e.healT === undefined ? E.healEvery : e.healT) - dt;
+      if (e.healT <= 0) {
+        e.healT = E.healEvery;
+        for (const o of enemies) {
+          if (o !== e && o.hp > 0 && o.type !== 'boss' && o.hp < o.maxHp && Math.hypot(o.x - e.x, o.y - e.y) < E.aura) {
+            o.hp++;
+            burst(o.x, o.y - o.r - 4, E.color, 4, 120);
+          }
+        }
+      }
+    }
+  }
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.hp <= 0) {
+      burst(e.x, e.y, PALETTE[e.color] || '#ffffff', e.type === 'boss' ? 40 : 16, e.type === 'boss' ? 460 : 260);
+      if (e.type === 'boss') {
+        sSuper(); sStage();
+        shakeMag = 26; flashA = 0.6; flashColor = PALETTE[e.color];
+        burst(e.x, e.y, '#ffffff', 30, 420);
+        boss = null;
+        enemies.splice(i, 1);
+        statBoss();            // save.js — achievement counter
+        stageClear();          // game.js — heal, next stage, theme/music switch
+        continue;
+      }
+      sDie();
+      shakeMag = Math.min(20, shakeMag + 3);
+      combo++; comboT = PACING.comboWindow;   // game.js — combo chain
+      const bonus = Math.floor(combo / 4);
+      addUlti(ULTI.perKill + bonus);   // game.js — ulti charge on kill
+      // v2.1 — elite kill pays x3, floaters για coins/combo, streak flash
+      const eliteMul = e.elite ? 3 : 1;
+      const coinGain = ((e.type === 'tank' || e.type === 'shifter' || e.type === 'splitter' || e.type === 'bomber' ? 2 : 1) + bonus) * eliteMul;
+      addCoins(coinGain);   // save.js
+      floater(e.x, e.y, '+' + coinGain, '#ffd000', 15);
+      if (combo >= 4) floater(e.x, e.y - 22, 'x' + (1 + bonus), '#ffd000', 19);
+      if (combo > 0 && combo % PACING.streakStep === 0) { streakFlash = 0.6; shakeMag = Math.min(24, shakeMag + 4); sMerge(); }
+      if (e.elite === 'enrage') {
+        for (const o of enemies) if (o.hp > 0) o.rage = 1.3;
+        burst(e.x, e.y, ELITES.enrage.color, 22, 320);
+        floater(e.x, e.y - 40, 'RAGE', ELITES.enrage.color, 17);
+      }
+      statKills(1);            // save.js — achievements
+      if (e.type === 'splitter') {
+        for (let k = 0; k < TYPES.splitter.splits; k++) spawnEnemy(randColor(), e.x + rand(-24, 24), 0.05, 'mini');
+      }
+      enemies.splice(i, 1);
+      continue;
+    }
+    if (e.type === 'boss') { bossTick(e, dt); continue; }
+    e.wobble += dt * 3;
+    e.y += e.speed * e.boost * (e.rage || 1) * dt;   // v2.1 — aura haste + rage multipliers
+    e.x += Math.sin(e.wobble) * 14 * dt;
+    if (e.type === 'shifter') {
+      e.colorT -= dt;
+      if (e.colorT <= 0) {
+        e.colorT = TYPES.shifter.colorEvery;
+        let nc; do { nc = randColor(); } while (nc === e.color);
+        e.color = nc;
+        burst(e.x, e.y, PALETTE[nc], 8, 160);
+        tone(600, 950, 0.08, 'sine', 0.06);
+      }
+    }
+    if (e.y + e.r >= WALL_Y) {
+      // hit the wall (bomber explodes for double damage)
+      enemies.splice(i, 1);
+      const isBomber = e.type === 'bomber';
+      wallHP -= isBomber ? TYPES.bomber.wallDamage : PACING.wallDamage;
+      burst(e.x, WALL_Y - 6, '#ffffff', isBomber ? 24 : 12, isBomber ? 380 : 220);
+      burst(e.x, WALL_Y - 6, e.color, isBomber ? 26 : 14, isBomber ? 400 : 260);
+      sWall();
+      if (isBomber) { sSuper(); ring(e.x, WALL_Y - 6, '#ffd000'); }
+      haptic(isBomber ? 90 : 45);
+      shakeMag = Math.min(24, shakeMag + (isBomber ? 16 : 9));
+      flashA = 0.25; flashColor = '#ff3b5c';
+      if (wallHP <= 0) { wallHP = 0; gameOver(); }
+    }
+  }
+}
+
+// ---------- Super bomb ----------
+function superBombBoom(m) {
+  flashA = 0.55; flashColor = PALETTE[m.color];
+  shakeMag = 22;
+  ring(m.mx, m.my, PALETTE[m.color]);
+  sSuper();
+  haptic(60);
+  let killed = 0;
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    if (enemies[i].color === m.color && enemies[i].type !== 'boss') {
+      burst(enemies[i].x, enemies[i].y, m.color, 20, 340);
+      enemies.splice(i, 1);
+      killed++;
+    }
+  }
+  if (boss && boss.hp > 0 && boss.color === m.color) {   // super bomb damages matching shield
+    boss.hp -= STAGES.bossShieldEvery;
+    boss.shieldHits = 0;
+    bossShieldShift(boss);
+    burst(boss.x, boss.y, PALETTE[boss.color], 20, 340);
+    sBossHit();
+  }
+  burst(m.mx, m.my, '#ffffff', 26, 420);
+  burst(m.mx, m.my, m.color, 34, 380);
+  addUlti(ULTI.perSuper + killed * ULTI.perKill);
+}
+
+// ---------- Particles ----------
+function burst(x, y, color, n, power) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = rand(power * 0.25, power);
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
+      life: 0, maxLife: rand(0.35, 0.8),
+      size: rand(2, 5), color
+    });
+  }
+}
+function ring(x, y, color) {
+  particles.push({ ring: true, x, y, r: 10, vr: 620, life: 0, maxLife: 0.5, color });
+}
+function particlesTick(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life += dt;
+    if (p.life >= p.maxLife) { particles.splice(i, 1); continue; }
+    if (p.ring) { p.r += p.vr * dt; continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += 500 * dt; p.vx *= (1 - 2.2 * dt);
+  }
+}
+
+// ---------- Floating combat text (v2.1 — damage numbers / coins / combo) ----------
+function floater(x, y, txt, color, size) {
+  floaters.push({ x, y, txt, color, size: size || 14, life: 0, maxLife: 0.9 });
+}
+function floatersTick(dt) {
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i];
+    f.life += dt; f.y -= 46 * dt;
+    if (f.life >= f.maxLife) floaters.splice(i, 1);
+  }
+}
+
+// ---------- Drawing helpers (entities) ----------
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function drawSoldierShape(x, y, color, scale, glow, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  if (glow) { ctx.shadowColor = color; ctx.shadowBlur = 18; }
+  rr(-15, -19, 30, 38, 8);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  // visor
+  rr(-10, -12, 20, 8, 4);
+  ctx.fillStyle = 'rgba(10,14,26,0.85)';
+  ctx.fill();
+  // chest stripe
+  rr(-15, 6, 30, 5, 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fill();
+  ctx.restore();
+}
+function drawEnemy(e) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  const col = PALETTE[e.color] || '#ffffff';
+  const isBoss = e.type === 'boss';
+  ctx.shadowColor = col;
+  ctx.shadowBlur = isBoss ? 30 : 16;
+  ctx.beginPath();
+  if (e.type === 'sprinter') {
+    // triangle pointing down (toward the wall)
+    ctx.moveTo(0, e.r);
+    ctx.lineTo(-e.r, -e.r * 0.8);
+    ctx.lineTo(e.r, -e.r * 0.8);
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+  } else if (e.type === 'tank' || isBoss) {
+    // hexagon
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + Math.PI / 3 * i;
+      const x = Math.cos(a) * e.r, y = Math.sin(a) * e.r;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = isBoss ? '#1a2138' : col;
+    ctx.fill();
+  } else {
+    // circle (normal / shifter)
+    ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+    ctx.fillStyle = col;
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = isBoss ? 4 : 3;
+  ctx.strokeStyle = 'rgba(5,8,16,0.8)';
+  ctx.stroke();
+  if (e.type === 'shifter') {
+    // shifting ring
+    ctx.beginPath(); ctx.arc(0, 0, e.r + 5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 3; ctx.stroke();
+  }
+  if (e.type === 'splitter') {
+    // inner core (splits on death)
+    ctx.beginPath(); ctx.arc(0, 0, e.r * 0.45, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(5,8,16,0.7)'; ctx.fill();
+  }
+  if (e.elite && ELITES[e.elite]) {
+    // v2.1 — elite: aura radius hint + rotating dashed ring + star marker
+    const ec = ELITES[e.elite].color;
+    if (ELITES[e.elite].aura) {
+      ctx.beginPath(); ctx.arc(0, 0, ELITES[e.elite].aura, 0, Math.PI * 2);
+      ctx.strokeStyle = ec; ctx.globalAlpha = 0.10; ctx.lineWidth = 2; ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.save();
+    ctx.rotate(elapsed * 2);
+    ctx.setLineDash([8, 7]);
+    ctx.beginPath(); ctx.arc(0, 0, e.r + 8, 0, Math.PI * 2);
+    ctx.strokeStyle = ec; ctx.lineWidth = 3;
+    ctx.shadowColor = ec; ctx.shadowBlur = 14;
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = ec;
+    ctx.shadowColor = ec; ctx.shadowBlur = 10;
+    ctx.beginPath();
+    const sy = -(e.r + 15);
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
+      const a2 = a + Math.PI / 5;
+      const ox = Math.cos(a) * 6, oy = sy + Math.sin(a) * 6;
+      const ix = Math.cos(a2) * 2.6, iy = sy + Math.sin(a2) * 2.6;
+      i ? ctx.lineTo(ox, oy) : ctx.moveTo(ox, oy);
+      ctx.lineTo(ix, iy);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  if (e.type === 'bomber') {
+    // blinking fuse spark
+    const bl = 0.5 + 0.5 * Math.sin(elapsed * 12);
+    ctx.beginPath(); ctx.arc(0, -e.r - 5, 3 + bl * 2, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,${Math.round(120 + 100 * bl)},0,1)`; ctx.fill();
+  }
+  if (isBoss) {
+    // colored shield ring
+    ctx.beginPath(); ctx.arc(0, 0, e.r + 9, 0, Math.PI * 2);
+    ctx.strokeStyle = col; ctx.lineWidth = 6;
+    ctx.shadowColor = col; ctx.shadowBlur = 18; ctx.stroke(); ctx.shadowBlur = 0;
+    if (e.variant === 'alt') {   // variant boss: extra white ring
+      ctx.beginPath(); ctx.arc(0, 0, e.r + 16, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 3; ctx.stroke();
+    }
+  }
+  // eyes
+  const es = isBoss ? 5 : 3.4;
+  ctx.fillStyle = '#0a0e1a';
+  ctx.beginPath(); ctx.arc(-e.r * 0.35, -e.r * 0.18, es, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(e.r * 0.35, -e.r * 0.18, es, 0, Math.PI * 2); ctx.fill();
+  // hp pips (boss has the top bar instead)
+  if (!isBoss) {
+    for (let i = 0; i < e.hp; i++) {
+      ctx.beginPath();
+      ctx.arc((i - (e.maxHp - 1) / 2) * 9, -e.r - 8, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}

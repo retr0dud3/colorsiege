@@ -1,0 +1,27 @@
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+}
+html, body {
+  width:100%; height:100%;
+  background:#04060d;
+  overflow:hidden;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;
+  overscroll-behavior:none;
+}
+body {
+  display:flex; align-items:center; justify-content:center;
+  padding: var(--sat) var(--sar) var(--sab) var(--sal);
+}
+canvas {
+  display:block;
+  background:#070b16;
+  box-shadow:0 0 60px rgba(0,210,255,0.12), 0 0 120px rgba(255,59,92,0.08);
+  border-radius:8px;
+}

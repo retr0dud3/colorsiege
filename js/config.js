@@ -1,0 +1,199 @@
+'use strict';
+/* ============================================================
+   ColorSiege v2.0 — config.js
+   Canvas, 9:16 layout constants, palette, pacing, stages,
+   enemy types, ulti, retro stage themes
+   ============================================================ */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// Logical resolution: 9:16 portrait
+const W = 540, H = 960;
+
+// ---------- Layout ----------
+const TOP_H   = Math.round(H * 0.55);          // 528 — battlefield zone
+const WALL_H  = 36;
+const WALL_Y  = TOP_H - WALL_H;                // top edge of the wall
+const SLOT_N  = 5;
+const SLOT_Y  = WALL_Y - 30;                   // soldiers stand here
+const slotX   = i => W / 2 + (i - (SLOT_N - 1) / 2) * (W / SLOT_N);
+
+const GRID = { cols:5, rows:4, cell:80 };
+GRID.w = GRID.cols * GRID.cell;                // 400
+GRID.h = GRID.rows * GRID.cell;                // 320
+GRID.x0 = (W - GRID.w) / 2;                    // 70
+GRID.y0 = TOP_H + (H - TOP_H - GRID.h) / 2;     // 584 — gap 532..584 κρατιέται για ulti bar
+const cellCX = c => GRID.x0 + c * GRID.cell + GRID.cell / 2;
+const cellCY = r => GRID.y0 + r * GRID.cell + GRID.cell / 2;
+
+// ---------- Colors ----------
+const PALETTE = {
+  red:    '#ff3b5c',
+  blue:   '#00d2ff',
+  yellow: '#ffd000'
+};
+const COLOR_KEYS = ['red', 'blue', 'yellow'];
+// RNG is swappable so the daily challenge can be seeded (same spawns for everyone)
+let RNG = Math.random;
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function seedRNG(s) { RNG = mulberry32(s); }
+function dateSeed() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+const randColor = () => COLOR_KEYS[(RNG() * 3) | 0];
+const rand = (a, b) => a + RNG() * (b - a);
+
+// ---------- Pacing / difficulty parameters ----------
+const PACING = {
+  spawnTimerStart: 2.2,          // first enemy delay (gentle warm-up)
+  refillEvery: 4,                // periodic grid refill (s)
+  alarmEvery: 0.7,               // low-HP alarm period (s)
+  // spawn interval ramp
+  intervalBase: 1.55, intervalDecay: 0.012, intervalMin: 0.65, intervalJitter: [0.75, 1.25],
+  intervalStageStep: 0.08,       // slightly faster per stage
+  // enemy speed ramp
+  speedBase: 18, speedRamp: 0.45, speedCap: 68, speedJitter: 6, speedVar: [0.9, 1.1],
+  speedStageStep: 3,             // slightly faster per stage
+  // same-color group chance (gentle for the first seconds, then ramp)
+  groupEarlyUntil: 20, groupEarlyBase: 0.08, groupEarlyRamp: 0.008, groupEarlyCap: 0.35,
+  groupLateBase: 0.25, groupLateRamp: 0.006, groupLateCap: 0.75,
+  groupSizeMin: 3, groupSizeVar: 3, groupSpread: 70,
+  groupBaseMin: 60, groupBaseMax: W - 60, groupXMin: 26, groupXMax: W - 26,
+  groupDelay: [0.12, 0.3],
+  // enemy spawn
+  enemySpawnY: -24,
+  // wall
+  wallHP: 100, wallDamage: 10, alarmHP: 30,
+  // slot soldiers / combat
+  ammo: 6, initialFireCd: 0.25, fireCooldown: 0.50, fireWait: 0.12, leavingTime: 0.28,
+  flyerDur: 0.26, projectileSpeed: 880, hitDist: 16,
+  // 3-match merge / super bomb
+  mergeCount: 3, mergeAnim: 0.38, mergeBoom: 0.42,
+  // juice
+  shakeDecay: 5.5, flashDecay: 1.6,
+  // rhythm / pressure
+  surgeEvery: 20,        // SURGE event кáθε 20s στο fight phase
+  surgeDur: 5,           // πόσο κρατάει το surge (ταχύτερα spawns)
+  comboWindow: 1.5,      // s για να κρατηθεί το combo
+  // v2.1 — elites & kill-streak
+  eliteMinStage: 2, eliteChance: 0.07, streakStep: 5
+};
+
+// difficulty ramps with `elapsed` and `stage` (declared in game.js, read at runtime)
+function difficulty() {
+  const st = stage || 1;
+  return {
+    interval: Math.max(PACING.intervalMin, PACING.intervalBase - elapsed * PACING.intervalDecay - (st - 1) * PACING.intervalStageStep),
+    speed: Math.min(PACING.speedCap, PACING.speedBase + elapsed * PACING.speedRamp + (st - 1) * PACING.speedStageStep + rand(-PACING.speedJitter, PACING.speedJitter)),
+    // gentler groups during the first seconds (warm-up)
+    groupChance: elapsed < PACING.groupEarlyUntil
+      ? Math.min(PACING.groupEarlyCap, PACING.groupEarlyBase + elapsed * PACING.groupEarlyRamp)
+      : Math.min(PACING.groupLateCap, PACING.groupLateBase + elapsed * PACING.groupLateRamp)
+  };
+}
+
+// ---------- Stages / boss ----------
+const STAGES = {
+  duration: 28,          // seconds of regular combat per stage
+  healOnClear: 25,       // wall HP repaired on stage clear
+  warningTime: 2.2,      // WARNING phase before boss (no pause)
+  bossBaseHP: 18,
+  bossHPPerStage: 6,
+  bossShieldEvery: 6,    // shield changes color every 6 damage taken
+  bossMinionEvery: 5,    // boss spawns small enemies
+  bossMinions: 1,
+  themeBlendTime: 2.5    // smooth background transition (s)
+};
+
+// ---------- Enemy types ----------
+const TYPES = {
+  normal:   { hp: 2, speed: 1,    r: 17 },               // circle
+  sprinter: { hp: 1, speed: 1.45, r: 14 },               // triangle, fast
+  tank:     { hp: 5, speed: 0.55, r: 22 },               // hexagon, slow
+  shifter:  { hp: 3, speed: 1,    r: 17, colorEvery: 2.5 }, // circle + ring, changes color (stage 2+)
+  splitter: { hp: 2, speed: 1.1,  r: 16, splits: 2 },       // splits into minis on death (stage 3+)
+  bomber:   { hp: 2, speed: 0.9,  r: 16, wallDamage: 20 },  // explodes on the wall (stage 3+)
+  mini:     { hp: 1, speed: 1.4,  r: 10 },                   // splitter's children
+  boss:     { hp: 0, speed: 0,    r: 46 }                // big hexagon + colored shield
+};
+
+// ---------- Stage modifiers (v2.1 — ένα τυχαίο ανά stage, από stage 2+) ----------
+const MODIFIERS = [
+  { id: 'rush',     tint: '#ff3b5c', speedMul: 1.25 },   // εχθροί +25% ταχύτητα
+  { id: 'swarm',    tint: '#ff9a3c', intervalMul: 0.7 }, // spawns -30%
+  { id: 'armored',  tint: '#9fb4d8', hpBonus: 1 },       // εχθροί +1 HP
+  { id: 'golden',   tint: '#ffd000', coinMul: 2 },       // διπλά coins
+  { id: 'blackout', tint: '#7a6cff', dim: 0.38 }         // σκοτεινό πεδίο μάχης
+];
+
+// ---------- Elite enemies (v2.1 — σπάνιοι, με aura, από stage 2+) ----------
+const ELITES = {
+  healer: { color: '#3dff8f', aura: 110, healEvery: 2, heal: 1 },  // γιατρεύει γύρω του
+  haste:  { color: '#00e5ff', aura: 130, speedMul: 1.4 },           // επιταχύνει γύρω του
+  enrage: { color: '#ff8a00', aura: 0 }                             // στο θάνατό του: όλοι rage +30%
+};
+
+// ---------- Ulti (shockwave) ----------
+const ULTI = {
+  max: 100,
+  perKill: 4,
+  perSuper: 25,
+  cooldown: 12,          // s mellan uses — no spam
+  damage: 2,
+  push: 130,             // px pushed up
+  speed: 900,            // wavefront speed px/s
+  bar: { x: 70, y: 540, w: 400, h: 22 }   // στον ελεύθερο χώρο μεταξύ wall και grid
+};
+
+// ---------- Retro stage themes (vector-neon, no pixelation) ----------
+// colors are [r,g,b]; `deco` picks the animated battlefield decoration
+const THEMES = [
+  { deco: 'sun',     // Synthwave Sunset
+    top: [26, 11, 46], mid: [45, 20, 66], bot: [64, 16, 60], deep: [20, 6, 30], line: [255, 122, 80] },
+  { deco: 'grid',    // Cyber Grid
+    top: [4, 20, 38],  mid: [6, 30, 52],  bot: [8, 38, 60],  deep: [3, 10, 22], line: [0, 210, 255] },
+  { deco: 'reactor', // Crimson Reactor
+    top: [40, 6, 14],  mid: [60, 8, 20],  bot: [80, 10, 26], deep: [24, 4, 10], line: [255, 80, 100] },
+  { deco: 'stars',   // Toxic Wasteland
+    top: [6, 20, 16],  mid: [10, 32, 26], bot: [14, 42, 34], deep: [4, 12, 10], line: [80, 255, 170] },
+  { deco: 'stars',   // Violet Nebula
+    top: [24, 8, 40],  mid: [36, 12, 60], bot: [50, 16, 76], deep: [14, 4, 26], line: [255, 110, 220] },
+  { deco: 'grid',    // Arctic Grid
+    top: [6, 18, 34],  mid: [8, 28, 50],  bot: [10, 36, 62], deep: [3, 10, 22], line: [150, 240, 255] }
+];
+
+// ---------- Meta upgrades (BASE screen, bought with coins) ----------
+const UPGRADES = [
+  { id: 'wall',    name: 'WALL PLATING', max: 5, baseCost: 50,  costMult: 1.8, icon: 'wall'   }, // +20 max HP / lvl
+  { id: 'ammo',    name: 'EXT MAG',      max: 5, baseCost: 60,  costMult: 1.8, icon: 'mag'    }, // +1 ammo / lvl
+  { id: 'ulti',    name: 'ULTI CORE',    max: 5, baseCost: 70,  costMult: 1.8, icon: 'core'   }, // +15% ulti charge / lvl
+  { id: 'refill',  name: 'RAPID REFILL', max: 4, baseCost: 40,  costMult: 1.8, icon: 'refill' }, // -0.5s refill / lvl
+  { id: 'repair',  name: 'REPAIR KIT',   max: 3, baseCost: 80,  costMult: 1.9, icon: 'cross'  }, // +10 HP heal ανά stage clear / lvl
+  { id: 'salvage', name: 'SALVAGE',      max: 3, baseCost: 90,  costMult: 1.9, icon: 'coin'   }, // +25% coins / lvl
+  { id: 'shock',   name: 'SHOCK CORE',   max: 2, baseCost: 120, costMult: 2.0, icon: 'wave'   }  // +1 ulti damage / lvl
+];
+
+// ---------- Cosmetics (trail/accent color, one-time purchases) ----------
+const COSMETICS = [
+  { id: 'cyan',    name: 'CYAN',    cost: 0,   color: '#00d2ff' },
+  { id: 'magenta', name: 'MAGENTA', cost: 120, color: '#ff3bd4' },
+  { id: 'lime',    name: 'LIME',    cost: 150, color: '#3dff8f' },
+  { id: 'gold',    name: 'GOLD',    cost: 250, color: '#ffd000' }
+];
+
+// ---------- Achievements (auto-unlock, +25 coins each) ----------
+const ACHIEVEMENTS = [
+  { id: 'k1',   name: 'FIRST BLOOD',   stat: 'kills',  n: 1   },
+  { id: 'k50',  name: 'SLAYER',        stat: 'kills',  n: 50  },
+  { id: 'k300', name: 'ANNIHILATOR',   stat: 'kills',  n: 300 },
+  { id: 'b1',   name: 'BOSS HUNTER',   stat: 'bosses', n: 1   },
+  { id: 's3',   name: 'STAGE 3',       stat: 'best',   n: 3   },
+  { id: 'u1',   name: 'SHOCK TROOPER', stat: 'ultis',  n: 1   },
+  { id: 'c500', name: 'RICH',          stat: 'coins',  n: 500 }
+];
