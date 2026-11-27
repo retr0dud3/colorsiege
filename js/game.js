@@ -895,8 +895,8 @@ function draw() {
   ctx.lineWidth = 2;
   rr(14, WALL_Y, W - 28, WALL_H, 8);
   ctx.stroke();
-  // HP bar inside the wall — παχύτερη, με track (scale ως προς το ΜΕΓΙΣΤΟ HP, όχι το 100)
-  const hpW = (W - 28 - 16) * (wallHP / META.wallHPMax);
+  // HP bar inside the wall — scale ως προς το ΜΕΓΙΣΤΟ HP του run + clamp (ποτέ έξω από το track)
+  const hpW = (W - 28 - 16) * Math.max(0, Math.min(1, wallHP / META.wallHPMax));
   const pulse = wallHP < 30 ? 0.6 + 0.4 * Math.sin(elapsed * 10) : 1;
   ctx.save();
   rr(22, WALL_Y + WALL_H / 2 - 7, W - 28 - 16, 14, 7);
