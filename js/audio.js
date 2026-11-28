@@ -73,57 +73,99 @@ const sBlock  = () => tone(1800, 1400, 0.06, 'square', 0.08);
 const sBossHit= () => { noiseHit(0.15, 0.3, 500); tone(160, 70, 0.2, 'sawtooth', 0.24); };
 const sStage  = () => { tone(392, 784, 0.25, 'square', 0.14); tone(523.25, 1046.5, 0.3, 'square', 0.11, 0.12); tone(659.25, 1318.5, 0.35, 'sine', 0.11, 0.24); };
 
-// ---------- Ambient retro music: one synth loop per stage theme ----------
-// SONGS[i] pairs with THEMES[i] (cycled for later stages)
+// ---------- Generative music engine (OrbitalAlchemist-style, v3.0) ----------
+// SONGS[i] pairs with THEMES[i]: each theme = own key + 4-chord progression.
+// Lookahead scheduler, 16 steps/bar. Pads per bar, bass on beats, wandering arp
+// through a feedback delay, kick/hat drums — intensity & tempo scale with stage.
 const SONGS = [
-  { bpm: 116, // Synthwave Sunset — A minor
-    bass: [55, 0, 55, 0, 65.41, 0, 55, 0, 49, 0, 49, 0, 82.41, 0, 73.42, 0],
-    arp:  [220, 261.63, 329.63, 440, 523.25, 440, 329.63, 261.63,
-           220, 261.63, 329.63, 440, 392, 440, 329.63, 261.63] },
-  { bpm: 124, // Cyber Grid — C minor, brighter
-    bass: [65.41, 0, 65.41, 0, 77.78, 0, 65.41, 0, 58.27, 0, 58.27, 0, 87.31, 0, 73.42, 0],
-    arp:  [261.63, 311.13, 392, 523.25, 622.25, 523.25, 392, 311.13,
-           261.63, 311.13, 392, 523.25, 466.16, 523.25, 392, 311.13] },
-  { bpm: 100, // Crimson Reactor — E, darker
-    bass: [41.2, 0, 41.2, 0, 49, 0, 41.2, 0, 55, 0, 55, 0, 65.41, 0, 58.27, 0],
-    arp:  [164.81, 196, 246.94, 329.63, 392, 329.63, 246.94, 196,
-           164.81, 196, 246.94, 329.63, 311.13, 329.63, 246.94, 196] },
-  { bpm: 120, // Toxic Wasteland — D minor
-    bass: [73.42, 0, 73.42, 0, 87.31, 0, 73.42, 0, 65.41, 0, 65.41, 0, 98, 0, 82.41, 0],
-    arp:  [293.66, 349.23, 440, 587.33, 698.46, 587.33, 440, 349.23,
-           293.66, 349.23, 440, 587.33, 523.25, 587.33, 440, 349.23] },
-  { bpm: 110, // Violet Nebula — F
-    bass: [87.31, 0, 87.31, 0, 103.83, 0, 87.31, 0, 77.78, 0, 77.78, 0, 116.54, 0, 98, 0],
-    arp:  [349.23, 415.3, 523.25, 698.46, 830.61, 698.46, 523.25, 415.3,
-           349.23, 415.3, 523.25, 698.46, 622.25, 698.46, 523.25, 415.3] },
-  { bpm: 128, // Arctic Grid — A minor, bright
-    bass: [110, 0, 110, 0, 130.81, 0, 110, 0, 98, 0, 98, 0, 146.83, 0, 123.47, 0],
-    arp:  [440, 523.25, 659.25, 880, 1046.5, 880, 659.25, 523.25,
-           440, 523.25, 659.25, 880, 830.61, 880, 659.25, 523.25] }
+  { bpm: 116, chords: [ // Synthwave Sunset — Am F C G
+    [220.00, 261.63, 329.63], [174.61, 220.00, 261.63], [130.81, 164.81, 196.00], [98.00, 123.47, 146.83] ] },
+  { bpm: 124, chords: [ // Cyber Grid — Cm Ab Eb Bb
+    [130.81, 155.56, 196.00], [103.83, 130.81, 155.56], [77.78, 98.00, 116.54], [116.54, 146.83, 174.61] ] },
+  { bpm: 100, chords: [ // Crimson Reactor — Em C G D (σκοτεινό)
+    [82.41, 103.83, 123.47], [130.81, 164.81, 196.00], [98.00, 123.47, 146.83], [73.42, 92.50, 110.00] ] },
+  { bpm: 120, chords: [ // Toxic Wasteland — Dm Bb F C
+    [73.42, 87.31, 110.00], [116.54, 146.83, 174.61], [87.31, 110.00, 130.81], [65.41, 82.41, 98.00] ] },
+  { bpm: 110, chords: [ // Violet Nebula — F Dm Bb C
+    [87.31, 110.00, 130.81], [73.42, 87.31, 110.00], [116.54, 146.83, 174.61], [130.81, 164.81, 196.00] ] },
+  { bpm: 128, chords: [ // Arctic Grid — A F#m D E (φωτεινό)
+    [110.00, 138.59, 164.81], [92.50, 110.00, 138.59], [73.42, 92.50, 110.00], [82.41, 103.83, 123.47] ] }
 ];
-const MUS = { song: 0, step: 0, nextTime: 0, timer: null, playing: false };
+const MUS = { song: 0, step: 0, nextTime: 0, timer: null, playing: false, delay: null };
 const MUSIC_VOL = 0.5;   // music bus level — audible but well below SFX
 
 function setSong(i) {
   MUS.song = ((i % SONGS.length) + SONGS.length) % SONGS.length;
-  if (AC && MUS.playing) { MUS.step = 0; MUS.nextTime = AC.currentTime + 0.06; } // seamless-ish switch
+  if (AC && MUS.playing) { MUS.step = 0; MUS.nextTime = AC.currentTime + 0.06; } // seamless switch
 }
-function mtone(f, t, dur, type, vol, cutoff) {
+// --- music voices (όλα στο musicGain, το pluck και στο delay για το "space") ---
+function padChord(freqs, t, dur) {
   if (!AC) return;
-  const o = AC.createOscillator(), g = AC.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(Math.max(1, f), t);
-  let head = o;
-  if (cutoff) {
-    const fl = AC.createBiquadFilter();
-    fl.type = 'lowpass'; fl.frequency.value = cutoff; fl.Q.value = 1;
-    o.connect(fl); head = fl;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 640; f.Q.value = 0.6;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.075, t + Math.min(0.35, dur * 0.25));
+  g.gain.setValueAtTime(0.075, t + dur * 0.7);
+  g.gain.linearRampToValueAtTime(0, t + dur);
+  f.connect(g); g.connect(musicGain);
+  for (const freq of freqs) {
+    for (const det of [-4, 4]) {
+      const o = AC.createOscillator();
+      o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = det;
+      o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+    }
   }
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+  const sub = AC.createOscillator(); sub.type = 'sine'; sub.frequency.value = freqs[0] / 2;
+  const sg = AC.createGain();
+  sg.gain.setValueAtTime(0, t);
+  sg.gain.linearRampToValueAtTime(0.13, t + 0.2);
+  sg.gain.linearRampToValueAtTime(0, t + dur);
+  sub.connect(sg); sg.connect(musicGain);
+  sub.start(t); sub.stop(t + dur + 0.05);
+}
+function bassNote(freq, t, dur) {
+  if (!AC) return;
+  const o = AC.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(freq, t);
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.22, t + 0.02);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  head.connect(g); g.connect(musicGain);
+  o.connect(g); g.connect(musicGain);
   o.start(t); o.stop(t + dur + 0.05);
+}
+function pluck(freq, t, dur, vol) {
+  if (!AC) return;
+  const o = AC.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(musicGain);
+  if (MUS.delay) g.connect(MUS.delay);   // arp με echo
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function kick(t) {
+  if (!AC) return;
+  const o = AC.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(130, t);
+  o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.4, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+  o.connect(g); g.connect(musicGain);
+  o.start(t); o.stop(t + 0.2);
+}
+function hat(t, vol) {
+  if (!AC) return;
+  const len = Math.floor(AC.sampleRate * 0.04);
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7500;
+  const g = AC.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(musicGain);
+  src.start(t);
 }
 function mnoise(t, dur, vol, cutoff) {
   if (!AC) return;
@@ -135,24 +177,31 @@ function mnoise(t, dur, vol, cutoff) {
   src.connect(f); f.connect(g); g.connect(musicGain);
   src.start(t); src.stop(t + dur + 0.05);
 }
-function scheduleStep(song, step, t, stepDur) {
-  const b = song.bass[step];
-  if (b) {
-    mtone(b, t, stepDur * 0.95, 'sawtooth', 0.20, 260);  // filtered bass
-    mtone(b / 2, t, stepDur * 0.95, 'sine', 0.12, 0);     // sub octave
-  }
-  mtone(song.arp[step], t, stepDur * 0.55, 'square', step % 4 === 0 ? 0.045 : 0.030, 5200); // arp
-  if (step % 4 === 2) mnoise(t, 0.03, 0.025, 7000);       // hat tick
+function scheduleStep(song, step, t, stepDur, intensity) {
+  const bar = Math.floor(step / 16) % 4;
+  const chord = song.chords[bar];
+  if (step % 16 === 0) padChord(chord, t, stepDur * 16);            // pad ανά bar
+  if (step % 8 === 0) bassNote(chord[0], t, stepDur * 6);            // bass
+  if (intensity >= 2 && step % 8 === 4) bassNote(chord[0] * 1.5, t, stepDur * 3);  // πέμπτη
+  const arpNotes = chord.concat(chord.map(fq => fq * 2));
+  const every = intensity >= 3 ? 1 : 2;                              // πυκνότητα arp
+  if (step % every === 0) pluck(arpNotes[(step * 3 + bar) % arpNotes.length], t, stepDur * 2.2, intensity >= 2 ? 0.10 : 0.07);
+  if (intensity >= 2) {                                              // drums από stage 2
+    if (step % 8 === 0) kick(t);
+    if (step % 2 === 1) hat(t, intensity >= 4 ? 0.06 : 0.04);
+  } else if (step % 4 === 2) mnoise(t, 0.03, 0.02, 7000);           // ελαφρύ hat στο stage 1
 }
 function musicTick() {
   if (!AC || !MUS.playing) return;
   const song = SONGS[MUS.song];
-  const stepDur = 60 / song.bpm / 4;                      // 16th note
-  const ahead = AC.currentTime + 0.15;                    // lookahead
+  const st = (typeof stage !== 'undefined' && stage) ? stage : 1;    // game.js — intensity από stage
+  const bpm = song.bpm + Math.min(st - 1, 5) * 4;                    // tempo ανεβαίνει με το stage
+  const stepDur = 60 / bpm / 4;                                      // 16th
+  const ahead = AC.currentTime + 0.15;
   while (MUS.nextTime < ahead) {
-    scheduleStep(song, MUS.step, MUS.nextTime, stepDur);
+    scheduleStep(song, MUS.step, MUS.nextTime, stepDur, st);
     MUS.nextTime += stepDur;
-    MUS.step = (MUS.step + 1) % 16;
+    MUS.step = (MUS.step + 1) % 64;                                  // 4 bars
   }
 }
 function startMusic() {
@@ -160,6 +209,15 @@ function startMusic() {
   MUS.playing = true;
   MUS.step = 0;
   MUS.nextTime = AC.currentTime + 0.08;
+  if (!MUS.delay) {
+    // feedback delay για το arp — το "space" feel
+    const delay = AC.createDelay(1.0);
+    delay.delayTime.value = 0.27;
+    const fb = AC.createGain(); fb.gain.value = 0.34;
+    const wet = AC.createGain(); wet.gain.value = 0.3;
+    delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(musicGain);
+    MUS.delay = delay;
+  }
   if (musicGain) musicGain.gain.setTargetAtTime(MUSIC_VOL, AC.currentTime, 0.5);
   MUS.timer = setInterval(musicTick, 25);
 }
