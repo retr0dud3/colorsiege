@@ -19,7 +19,12 @@ function audio() {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       masterGain = AC.createGain();
       masterGain.gain.value = muted ? 0 : 1;
-      masterGain.connect(AC.destination);
+      // compressor στο master — "κολλάει" μουσική+SFX και αποφεύγει clipping
+      const comp = AC.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.knee.value = 22; comp.ratio.value = 8;
+      comp.attack.value = 0.003; comp.release.value = 0.24;
+      masterGain.connect(comp);
+      comp.connect(AC.destination);
       musicGain = AC.createGain();
       musicGain.gain.value = 0;
       musicGain.connect(masterGain);
@@ -28,8 +33,15 @@ function audio() {
   if (AC && AC.state === 'suspended') AC.resume();
   if (AC && state === 'play') startMusic();   // `state` lives in game.js (runtime ref)
 }
+// v3.1 — duck της μουσικής όποτε παίζει SFX, για να ακούγονται καθαρά
+function duckMusic() {
+  if (!AC || !MUS || !MUS.playing || !musicGain) return;
+  musicGain.gain.setTargetAtTime(MUSIC_VOL * 0.45, AC.currentTime, 0.02);
+  musicGain.gain.setTargetAtTime(MUSIC_VOL, AC.currentTime + 0.14, 0.06);
+}
 function tone(f0, f1, dur, type, vol, delay) {
   if (!AC) return;
+  duckMusic();
   type = type || 'sine'; vol = vol || 0.2; delay = delay || 0;
   const t = AC.currentTime + delay;
   const o = AC.createOscillator(), g = AC.createGain();
@@ -43,6 +55,7 @@ function tone(f0, f1, dur, type, vol, delay) {
 }
 function noiseHit(dur, vol, cutoff, delay) {
   if (!AC) return;
+  duckMusic();
   dur = dur || 0.2; vol = vol || 0.3; cutoff = cutoff || 1200; delay = delay || 0;
   const t = AC.currentTime + delay;
   const src = AC.createBufferSource(); src.buffer = noiseBuf;
@@ -92,7 +105,7 @@ const SONGS = [
     [110.00, 138.59, 164.81], [92.50, 110.00, 138.59], [73.42, 92.50, 110.00], [82.41, 103.83, 123.47] ] }
 ];
 const MUS = { song: 0, step: 0, nextTime: 0, timer: null, playing: false, delay: null };
-const MUSIC_VOL = 0.5;   // music bus level — audible but well below SFX
+const MUSIC_VOL = 0.30;  // v3.1 — χαμηλότερο music bus, τα SFX ακούγονται πάνω του (duck στο tone/noiseHit)
 
 function setSong(i) {
   MUS.song = ((i % SONGS.length) + SONGS.length) % SONGS.length;
@@ -104,8 +117,8 @@ function padChord(freqs, t, dur) {
   const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 640; f.Q.value = 0.6;
   const g = AC.createGain();
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(0.075, t + Math.min(0.35, dur * 0.25));
-  g.gain.setValueAtTime(0.075, t + dur * 0.7);
+  g.gain.linearRampToValueAtTime(0.05, t + Math.min(0.35, dur * 0.25));
+  g.gain.setValueAtTime(0.05, t + dur * 0.7);
   g.gain.linearRampToValueAtTime(0, t + dur);
   f.connect(g); g.connect(musicGain);
   for (const freq of freqs) {
@@ -118,7 +131,7 @@ function padChord(freqs, t, dur) {
   const sub = AC.createOscillator(); sub.type = 'sine'; sub.frequency.value = freqs[0] / 2;
   const sg = AC.createGain();
   sg.gain.setValueAtTime(0, t);
-  sg.gain.linearRampToValueAtTime(0.13, t + 0.2);
+  sg.gain.linearRampToValueAtTime(0.09, t + 0.2);
   sg.gain.linearRampToValueAtTime(0, t + dur);
   sub.connect(sg); sg.connect(musicGain);
   sub.start(t); sub.stop(t + dur + 0.05);
@@ -128,7 +141,7 @@ function bassNote(freq, t, dur) {
   const o = AC.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(freq, t);
   const g = AC.createGain();
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(0.22, t + 0.02);
+  g.gain.linearRampToValueAtTime(0.15, t + 0.02);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(musicGain);
   o.start(t); o.stop(t + dur + 0.05);
@@ -150,7 +163,7 @@ function kick(t) {
   o.frequency.setValueAtTime(130, t);
   o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
   const g = AC.createGain();
-  g.gain.setValueAtTime(0.4, t);
+  g.gain.setValueAtTime(0.28, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
   o.connect(g); g.connect(musicGain);
   o.start(t); o.stop(t + 0.2);
@@ -185,7 +198,7 @@ function scheduleStep(song, step, t, stepDur, intensity) {
   if (intensity >= 2 && step % 8 === 4) bassNote(chord[0] * 1.5, t, stepDur * 3);  // πέμπτη
   const arpNotes = chord.concat(chord.map(fq => fq * 2));
   const every = intensity >= 3 ? 1 : 2;                              // πυκνότητα arp
-  if (step % every === 0) pluck(arpNotes[(step * 3 + bar) % arpNotes.length], t, stepDur * 2.2, intensity >= 2 ? 0.10 : 0.07);
+  if (step % every === 0) pluck(arpNotes[(step * 3 + bar) % arpNotes.length], t, stepDur * 2.2, intensity >= 2 ? 0.075 : 0.055);
   if (intensity >= 2) {                                              // drums από stage 2
     if (step % 8 === 0) kick(t);
     if (step % 2 === 1) hat(t, intensity >= 4 ? 0.06 : 0.04);
