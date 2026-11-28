@@ -194,14 +194,14 @@ const COSMETICS = [
 // Βάλε εδώ το config του Firebase project σου:
 // console.firebase.google.com → project → Project settings → Your apps → Web app → SDK setup and configuration
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAxf5TDRAc4Ui216Y4JUVDgVc_4dm--0oY",
-  authDomain: "colorsiege-lb-7f3a.firebaseapp.com",
-  databaseURL: "https://colorsiege-lb-7f3a-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "colorsiege-lb-7f3a",
-  appId: "1:186769047837:web:409ffef88d0af14375e1f4"
+  apiKey: "AIzaSyA8bzihS8lLrt-yB8kilb9Ibdm71yrVCIg",
+  authDomain: "retrodude-games.firebaseapp.com",
+  databaseURL: "https://retrodude-games-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "retrodude-games",
+  appId: "1:362610082498:web:ed1254ad7df4e9aa06715b"
 };
 const LEADERBOARD = {
-  node: 'leaderboard',
+  node: 'games/colorsiege/scores',
   topN: 20,            // πόσες θέσεις φορτώνουμε
   maxStored: 100,      // prune πέρα από τις 100 καλύτερες
   // score = stage * scoreBase + secs → ενιαίο sortable κλειδί (RTDB single-key orderBy)
