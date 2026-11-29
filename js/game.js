@@ -29,6 +29,7 @@ function modOf(id) {
 }
 // GDD v2.3 βήμα 1 — game feel: slow-mo & hit-stop
 let slowmoT = 0, hitStopT = 0;
+let tutStep = 0;   // GDD v2.3 βήμα 8 — tutorial χωρίς κείμενο (0: tap cell, 1: slots, 2: merge/ulti)
 
 // v2.0: stages / boss / ulti / themes
 let stage, phase;             // phase: 'fight' | 'warning' | 'boss'
@@ -334,12 +335,15 @@ function update(dt) {
 }
 
 function gameOver() {
+  track('stage_fail', { stage });   // GDD v2.3 — analytics
   state = 'over';
   stopMusic();
   sOver();
   haptic([100, 60, 100]);
   lastBanked = bankRun();   // save.js — bank run coins + best stage
   dailySubmit();            // save.js — daily challenge leaderboard entry
+  track('run_end', { stage, secs: Math.floor(timeAlive), coins: lastBanked, perks: Object.keys(runPerks).length });   // GDD v2.3 — analytics
+  try { persistSave(); } catch (e) {}
   // v2.2 — global leaderboard: best run + submit + refresh
   const secs = Math.floor(timeAlive);
   if (!SAVE.lbBest || stage > SAVE.lbBest.stage || (stage === SAVE.lbBest.stage && secs > SAVE.lbBest.secs)) {
