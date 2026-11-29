@@ -144,6 +144,7 @@ function soldierFire(s, dt) {
   // Boss: στόχος ΜΟΝΟ όταν το shield της τρέχουσας φάσης ταιριάζει (αλλιώς οι στρατιώτες «παγώνουν» αν υπάρχει μόνο boss του χρώματός τους)
   let best = null;
   for (const e of enemies) {
+    if (e.hp <= 0) continue;   // μην στοχεύουμε πτώματα (π.χ. αμέσως μετά από ulti/super bomb)
     let match;
     if (e.type === 'boss') match = s.kind === 'rainbow' ? true : e.shieldColor === s.color;
     else match = s.kind === 'rainbow' ? true

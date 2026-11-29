@@ -261,6 +261,7 @@ function update(dt) {
   // ulti shockwave — wavefront travels up, pushes + damages enemies
   if (shockwave) {
     shockwave.y -= ULTI.speed * dt;
+    let bossHit = false;
     for (const e of enemies) {
       if (!shockwave.hit.has(e) && e.y >= shockwave.y - 24) {
         shockwave.hit.add(e);
@@ -268,8 +269,10 @@ function update(dt) {
         e.hp -= META.ultiDmg;   // v2.1 — SHOCK CORE upgrade
         burst(e.x, e.y, '#ffffff', 6, 200);
         burst(e.x, e.y, PALETTE[e.color] || '#ffffff', 6, 200);
+        if (e.type === 'boss') bossHit = true;
       }
     }
+    if (bossHit && boss && boss.hp > 0) bossPhaseCheck(boss);   // η ulti μπορεί να ρίξει φάση — ας ενημερωθεί το shield
     if (shockwave.y < -80) shockwave = null;
   }
 

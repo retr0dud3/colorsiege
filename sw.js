@@ -1,7 +1,9 @@
 'use strict';
 /* ColorSiege service worker (GDD v2.3 step 9) — cache-first για τα δικά μας assets, offline fallback.
    Το Firebase leaderboard απλώς αποτυγχάνει ήπια offline (το game έχει ήδη local fallback). */
-const CACHE = 'colorsiege-v1';
+// ΠΡΟΣΟΧΗ: bump το όνομα cache σε ΚΑΘΕ release (ίδιο με το ?v= στο index.html) —
+// αλλιώς τα παλιά cache μένουν και τα τηλέφωνα τρέχουν stale/mixed build forever.
+const CACHE = 'colorsiege-v3.11';
 const ASSETS = [
   './',
   'index.html',
