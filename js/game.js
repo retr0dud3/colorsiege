@@ -9,6 +9,7 @@
 let state;          // 'base' | 'play' | 'over'
 let paused = false; // v2.9 — pause overlay (user-initiated, σαν το game over)
 let elapsed, wallHP, shakeMag, flashA, flashColor;
+let reviveUsed = false;   // GDD v2.3 βήμα 10 — rewarded revive, 1 φορά ανά run (dormant όσο ADS_ENABLED=false)
 let alarmTimer;
 let timeAlive;
 let lastBanked = 0;
@@ -67,11 +68,22 @@ function reset() {
   { const g = modOf('golden'); modCoinMult = g ? g.coinMul : 1; }
   runPerks = {}; perkChoices = null;                    // GDD v2.3 — perks (run-scoped)
   lbSubmitted = false;                                  // v2.2 — ένα leaderboard submit ανά run
+  reviveUsed = false;                                   // GDD v2.3 βήμα 10 — rewarded revive 1×/run
   paused = false;                                       // v2.9
   slowmoT = 0; hitStopT = 0; tutStep = 0;              // v2.3 feel + tutorial
   themeIdx = (RNG() * THEMES.length) | 0; themeFrom = themeIdx; themeBlend = 1;   // v2.6 — τυχαίο theme κάθε run (seeded στο daily)
   setSong(themeIdx);
   startMusic();
+}
+
+// GDD v2.3 βήμα 10 — rewarded-ad revive: +50 HP στο τείχος, καθάρισμα οθόνης, 1 φορά ανά run
+function doRevive() {
+  reviveUsed = true;
+  wallHP = Math.min(META.wallHPMax, Math.max(wallHP, 50));
+  enemies = []; projectiles = []; shockwave = null;
+  if (boss) { boss.hp = Math.max(1, boss.hp); }   // το boss μένει, απλώς καθαρίζει το πεδίο
+  state = 'play';
+  try { track('revive', { stage }); } catch (e) {}
 }
 
 // ---------- Stage flow ----------
@@ -134,6 +146,11 @@ function handleTap(p) {
   if (state === 'over') {
     if (inRect(p, BASE_UI.overBase)) { state = 'base'; return; }
     if (inRect(p, BASE_UI.shareBtn)) { shareResult(); return; }
+    // GDD v2.3 βήμα 10 — rewarded revive (dormant: μόνο σε native build με ADS_ENABLED)
+    if (!reviveUsed && typeof Ads !== 'undefined' && Ads.available && inRect(p, BASE_UI.reviveBtn)) {
+      Ads.revive(ok => { if (ok) doRevive(); });
+      return;
+    }
     reset(); return;
   }
   if (Math.hypot(p.x - MUTE.x, p.y - MUTE.y) < 24) { setMuted(!muted); return; }
@@ -486,7 +503,8 @@ const BASE_UI = {
     { id: 'analytics', x: 324, y: 120, r: 20 }
   ],
   overBase: { x: W - 128, y: 36, w: 108, h: 46 },
-  shareBtn: { x: W - 128, y: 96, w: 108, h: 46 }   // GDD v2.3 — share result στο game over
+  shareBtn: { x: W - 128, y: 96, w: 108, h: 46 },   // GDD v2.3 — share result στο game over
+  reviveBtn: { x: W / 2 - 100, y: H - 84, w: 200, h: 46 }   // GDD v2.3 βήμα 10 — rewarded revive (μόνο αν Ads.available)
 };
 // GDD v2.3 — leaderboard filter tabs (rank panel header)
 const LB_TABS = [
@@ -1472,6 +1490,15 @@ function draw() {
     ctx.strokeStyle = '#00d2ff'; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = '#00d2ff'; ctx.font = 'bold 18px system-ui, sans-serif';
     ctx.fillText('BASE', bb.x + bb.w / 2, bb.y + 29);
+    // GDD v2.3 βήμα 10 — rewarded revive button (ορατό μόνο αν Ads.available: native + ADS_ENABLED)
+    if (!reviveUsed && typeof Ads !== 'undefined' && Ads.available) {
+      const rb = BASE_UI.reviveBtn;
+      rr(rb.x, rb.y, rb.w, rb.h, 10);
+      ctx.fillStyle = 'rgba(255,208,0,0.16)'; ctx.fill();
+      ctx.strokeStyle = '#ffd000'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#ffd000'; ctx.font = 'bold 17px system-ui, sans-serif';
+      ctx.fillText('▶ CONTINUE', rb.x + rb.w / 2, rb.y + 29);
+    }
     ctx.restore();
   }
 
