@@ -141,10 +141,12 @@ function soldierFire(s, dt) {
   s.fireCd -= dt;
   if (s.fireCd > 0) return;
   // στόχος: ίδιου χρώματος & πιο κοντά στο wall (max y). Rainbow: οποιοσδήποτε. Shielded: μόνο αν η ασπίδα ταιριάζει.
+  // Boss: στόχος ΜΟΝΟ όταν το shield της τρέχουσας φάσης ταιριάζει (αλλιώς οι στρατιώτες «παγώνουν» αν υπάρχει μόνο boss του χρώματός τους)
   let best = null;
   for (const e of enemies) {
-    if (e.type === 'boss') continue;
-    const match = s.kind === 'rainbow' ? true
+    let match;
+    if (e.type === 'boss') match = s.kind === 'rainbow' ? true : e.shieldColor === s.color;
+    else match = s.kind === 'rainbow' ? true
       : (e.color === s.color && (e.type !== 'shielded' || e.shieldColor === s.color));
     if (match && (!best || e.y > best.y)) best = e;
   }

@@ -409,7 +409,7 @@ function rr(x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
 }
-function drawSoldierShape(x, y, color, scale, glow, alpha) {
+function drawSoldierShape(x, y, color, scale, glow, alpha, kind, lock) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
@@ -427,6 +427,25 @@ function drawSoldierShape(x, y, color, scale, glow, alpha) {
   rr(-15, 6, 30, 5, 2);
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
   ctx.fill();
+  // kind marker (άσπρο, διακριτικό ανά είδος)
+  if (kind === 'rainbow') {
+    ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.5; ctx.stroke();
+  } else if (kind === 'sniper') {
+    ctx.beginPath(); ctx.moveTo(0, -27); ctx.lineTo(-6, -17); ctx.lineTo(6, -17); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+  } else if (kind === 'splash') {
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath(); ctx.arc(-7, -22, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -25, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(7, -22, 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // frozen lock πάνω από τον στρατιώτη
+  if (lock > 0) {
+    ctx.fillStyle = '#cfe6ff';
+    rr(-5, -30, 10, 9, 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -31, 4, Math.PI, 0); ctx.strokeStyle = '#cfe6ff'; ctx.lineWidth = 2.5; ctx.stroke();
+  }
   ctx.restore();
 }
 function drawEnemy(e) {

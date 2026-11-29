@@ -484,8 +484,8 @@ function drawThemeDeco(bc, t) {
 // ---------- BASE screen (meta / shop / settings) ----------
 const BASE_UI = {
   start: { x: W / 2 - 110, y: 812, w: 220, h: 72 },
-  daily: { x: W - 200, y: 96, w: 160, h: 44 },
-  rank: { x: 180, y: 96, w: 140, h: 44 },   // v2.2 — toggle shop/leaderboard
+  daily: { x: 376, y: 98, w: 132, h: 44 },
+  rank: { x: W / 2 - 65, y: 736, w: 130, h: 42 },   // v2.2 — toggle shop/leaderboard (κάτω, πάνω από το START)
   // v2.9 — in-play top bar + pause overlay
   pauseBtn: { x: W - 84, y: 30, r: 16 },
   exitBtn:  { x: W - 124, y: 30, r: 16 },
@@ -494,23 +494,23 @@ const BASE_UI = {
   rows: UPGRADES.map((u, i) => ({ x: 36 + (i % 2) * 234, y: 214 + Math.floor(i / 2) * 72, w: 226, h: 64, id: u.id })),   // v2.1: 2-column grid (7 upgrades)
   cosSwatches: COSMETICS.map((c, i) => ({ x: 36 + i * 122, y: 612, w: 110, h: 60, id: c.id })),
   achY: 706,
-  mute: { x: 66, y: 120, r: 24 },
-  haptics: { x: 142, y: 120, r: 24 },
-  // GDD v2.3 βήμα 8 — settings toggles: shapes / reduceFX / analytics
+  mute: { x: 60, y: 122, r: 20 },
+  haptics: { x: 120, y: 122, r: 20 },
+  // GDD v2.3 βήμα 8 — settings toggles: shapes / reduceFX / analytics (δεξιά από sound/haptic, μακριά από DAILY)
   setBtns: [
-    { id: 'shapes',    x: 224, y: 120, r: 20 },
-    { id: 'reduceFX',  x: 274, y: 120, r: 20 },
-    { id: 'analytics', x: 324, y: 120, r: 20 }
+    { id: 'shapes',    x: 200, y: 122, r: 18 },
+    { id: 'reduceFX',  x: 256, y: 122, r: 18 },
+    { id: 'analytics', x: 312, y: 122, r: 18 }
   ],
   overBase: { x: W - 128, y: 36, w: 108, h: 46 },
   shareBtn: { x: W - 128, y: 96, w: 108, h: 46 },   // GDD v2.3 — share result στο game over
   reviveBtn: { x: W / 2 - 100, y: H - 84, w: 200, h: 46 }   // GDD v2.3 βήμα 10 — rewarded revive (μόνο αν Ads.available)
 };
-// GDD v2.3 — leaderboard filter tabs (rank panel header)
+// GDD v2.3 — leaderboard filter tabs (μέσα στο rank panel, κάτω από τον τίτλο — μακριά από το callsign input)
 const LB_TABS = [
-  { id: 'all',   label: 'ALL',   x: 96,  y: 216, w: 82, h: 30 },
-  { id: 'daily', label: 'DAILY', x: 186, y: 216, w: 82, h: 30 },
-  { id: 'week',  label: 'WEEK',  x: 276, y: 216, w: 82, h: 30 }
+  { id: 'all',   label: 'ALL',   x: 139, y: 316, w: 82, h: 30 },
+  { id: 'daily', label: 'DAILY', x: 229, y: 316, w: 82, h: 30 },
+  { id: 'week',  label: 'WEEK',  x: 319, y: 316, w: 82, h: 30 }
 ];
 // GDD v2.3 — 3 perk cards στο interstitial
 const PERK_UI = {
@@ -654,10 +654,7 @@ function drawRankPanel(bc) {
   ctx.fillText(LB.enabled ? 'GLOBAL RANK' : 'LOCAL RANK', px + pw / 2, py + 30);
   ctx.shadowBlur = 0;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  // callsign label (το input είναι DOM element ακριβώς πάνω από το panel)
-  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 11px system-ui, sans-serif';
-  ctx.fillText('CALLSIGN ↑ — tap panel to refresh', px + pw / 2, py + 50);
-  // GDD v2.3 — filter tabs
+  // GDD v2.3 — filter tabs (μέσα στο panel — το callsign input είναι DOM πάνω από το panel, σταθερό y=232)
   for (const t of LB_TABS) {
     const on = LB.filter === t.id;
     rr(t.x, t.y, t.w, t.h, 8);
@@ -671,10 +668,10 @@ function drawRankPanel(bc) {
     : (LB.filter === 'all' ? todayBoard().slice(0, 8).map(e => ({ name: 'YOU', stage: e.stage, secs: e.secs })) : []);
   if (!rows.length) {
     ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText(LB.enabled ? 'no scores yet — be the first!' : 'no runs yet — go play!', px + pw / 2, py + 92);
+    ctx.fillText(LB.enabled ? 'no scores yet — be the first!' : 'no runs yet — go play!', px + pw / 2, py + 120);
   }
   rows.forEach((e, i) => {
-    const y = py + 66 + i * 40;
+    const y = py + 92 + i * 36;
     const me = LB.enabled && SAVE.lbBest && e.stage === SAVE.lbBest.stage && e.secs === SAVE.lbBest.secs;
     ctx.textAlign = 'left';
     ctx.fillStyle = i === 0 ? '#ffd000' : 'rgba(255,255,255,0.6)';
@@ -725,7 +722,7 @@ function drawBase() {
   ctx.textAlign = 'right'; ctx.fillStyle = '#ffd000'; ctx.font = 'bold 20px system-ui, sans-serif';
   ctx.fillText(String(SAVE.coins), W - 30, 34);
   ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '600 14px system-ui, sans-serif';
-  ctx.fillText('BEST STAGE ' + SAVE.best, W / 2, 152);
+  ctx.fillText('BEST STAGE ' + SAVE.best, W / 2, 186);
 
   // settings icons
   drawMuteAt(BASE_UI.mute);
@@ -741,8 +738,8 @@ function drawBase() {
   }
   ctx.restore();
   ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('SOUND', BASE_UI.mute.x, BASE_UI.mute.y + 40);
-  ctx.fillText('HAPTIC', hc.x, hc.y + 40);
+  ctx.fillText('SOUND', BASE_UI.mute.x, BASE_UI.mute.y + 38);
+  ctx.fillText('HAPTIC', hc.x, hc.y + 38);
   // GDD v2.3 — settings icons (shapes / reduceFX / analytics)
   for (const b of BASE_UI.setBtns) {
     const on = SAVE.settings[b.id];
@@ -751,11 +748,11 @@ function drawBase() {
     ctx.fillStyle = 'rgba(10,16,32,0.65)'; ctx.fill();
     ctx.strokeStyle = on ? '#3dff8f' : 'rgba(160,200,255,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.strokeStyle = on ? '#3dff8f' : '#cfe6ff'; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    if (b.id === 'shapes') {          // τρίγωνο+ρόμβος+αστέρι miniature
-      drawColorGlyph('red', b.x - 8, b.y, 5);
-      drawColorGlyph('blue', b.x, b.y + 2, 5);
+    if (b.id === 'shapes') {          // τρίγωνο+ρόμβος+αστέρι miniature (συρρικνωμένα να χωράνε στον κύκλο)
+      drawColorGlyph('red', b.x - 7, b.y - 1, 3.5);
+      drawColorGlyph('blue', b.x, b.y + 2, 3.5);
       ctx.fillStyle = on ? '#3dff8f' : '#cfe6ff';
-      drawColorGlyph('yellow', b.x + 8, b.y, 5, ctx.fillStyle);
+      drawColorGlyph('yellow', b.x + 7, b.y - 1, 3.5, ctx.fillStyle);
     } else if (b.id === 'reduceFX') { // "zzz" / μειωμένα εφέ
       ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('FX', b.x, b.y + 5);
@@ -764,7 +761,7 @@ function drawBase() {
     }
     ctx.restore();
     ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(b.id === 'shapes' ? 'SHAPE' : b.id === 'reduceFX' ? 'CALM' : 'STATS', b.x, b.y + 36);
+    ctx.fillText(b.id === 'shapes' ? 'SHAPE' : b.id === 'reduceFX' ? 'CALM' : 'STATS', b.x, b.y + 36);   // label κάτω από τον κύκλο (y=158)
   }
 
   // v2.2 — RANK/SHOP toggle button (always visible)
@@ -830,7 +827,7 @@ function drawBase() {
   const board = todayBoard();
   ctx.font = '600 12px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillText(board.length ? 'TODAY BEST: ' + board.slice(0, 3).map(e => 'S' + e.stage + '/' + e.secs + 's').join('  ') : 'DAILY: no runs yet today', W / 2, 178);
+  ctx.fillText(board.length ? 'TODAY BEST: ' + board.slice(0, 3).map(e => 'S' + e.stage + '/' + e.secs + 's').join('  ') : 'DAILY: no runs yet today', W / 2, 208);
 
   // cosmetics swatches
   for (const sw of BASE_UI.cosSwatches) {
@@ -1055,13 +1052,13 @@ function draw() {
     }
   }
 
-  // combo pips (no text — gold dots under the stage bar)
+  // combo pips (no text — gold dots κάτω από την combo bar, μακριά από το "STAGE n")
   if (combo > 1) {
     const n = Math.min(combo, 12);
     for (let i = 0; i < n; i++) {
       ctx.globalAlpha = 0.4 + 0.6 * (i / n) * (0.7 + 0.3 * Math.sin(elapsed * 10));
       ctx.fillStyle = '#ffd000';
-      ctx.beginPath(); ctx.arc(30 + i * 16, 26, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(30 + i * 16, 48, 4, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
@@ -1170,35 +1167,29 @@ function draw() {
     ctx.setLineDash([6, 6]);
     ctx.strokeStyle = occ ? 'rgba(255,255,255,0.05)' : cosCol;
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 24, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 
-  // slot soldiers + ammo bars
+  // slot soldiers + ammo bars — σχεδιασμένοι ΜΕΣΑ στον κύκλο του slot (κέντρο SLOT_Y+16, scale 0.75)
   for (let i = 0; i < slots.length; i++) {
     const s = slots[i];
     if (!s || s === 'reserved') continue;
     const fade = s.leaving > 0 ? Math.max(0, s.leaving / PACING.leavingTime) : 1;
-    const sc = s.leaving > 0 ? 1 + (1 - fade) * 0.6 : 1;
-    drawSoldierShape(s.x, s.y, PALETTE[s.color], sc, true, fade, s.kind, s.lock || 0);
-    if (s.lock > 0) {   // GDD v2.3 — lock icon πάνω από τον soldier
-      ctx.save(); ctx.fillStyle = '#cfe6ff';
-      rr(s.x - 5, s.y - 40, 10, 9, 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(s.x, s.y - 41, 4, Math.PI, 0); ctx.strokeStyle = '#cfe6ff'; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.restore();
-    }
+    const sc = (s.leaving > 0 ? 1 + (1 - fade) * 0.6 : 1) * 0.75;
+    drawSoldierShape(s.x, s.y + 16, PALETTE[s.color], sc, true, fade, s.kind, s.lock || 0);
     // ammo bar
     const aw = 30, ah = 5;
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
-    rr(s.x - aw / 2, s.y - 32, aw, ah, 2.5); ctx.fill();
+    rr(s.x - aw / 2, s.y - 14, aw, ah, 2.5); ctx.fill();
     ctx.fillStyle = PALETTE[s.color];
-    rr(s.x - aw / 2, s.y - 32, aw * (s.ammo / s.maxAmmo), ah, 2.5); ctx.fill();
+    rr(s.x - aw / 2, s.y - 14, aw * (s.ammo / s.maxAmmo), ah, 2.5); ctx.fill();
   }
 
   // merging troops
   if (merging) {
     for (const tr of merging.troops) {
-      drawSoldierShape(tr.x, tr.y, PALETTE[tr.color], 1.15, true, 1, tr.kind, 0);
+      drawSoldierShape(tr.x, tr.y + 16, PALETTE[tr.color], 0.86, true, 1, tr.kind, 0);
     }
     // charging glow at merge point
     ctx.save();
@@ -1445,24 +1436,24 @@ function draw() {
       ctx.fillStyle = 'rgba(255,255,255,0.5)';
       ctx.font = '600 12px system-ui, sans-serif';
       if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
-      ctx.fillText(LB.enabled ? 'GLOBAL TOP' : 'LOCAL TOP', W / 2, H / 2 + 92);
+      ctx.fillText(LB.enabled ? 'GLOBAL TOP' : 'LOCAL TOP', W / 2, H / 2 + 118);
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
       LB.entries.slice(0, 5).forEach((e, i) => {
-        const y = H / 2 + 112 + i * 18;
+        const y = H / 2 + 138 + i * 18;
         ctx.fillStyle = i === 0 ? '#ffd000' : 'rgba(255,255,255,0.8)';
         ctx.font = (i === 0 ? 'bold ' : '600 ') + '13px system-ui, sans-serif';
         ctx.fillText((i + 1) + '. ' + String(e.name || 'PLAYER').slice(0, 12) + '  S' + e.stage + ' · ' + e.secs + 's', W / 2, y);
       });
       if (LB.enabled && SAVE.lbBest && LB.rank > 0) {
         ctx.fillStyle = '#00d2ff'; ctx.font = 'bold 13px system-ui, sans-serif';
-        ctx.fillText('YOU #' + LB.rank + ' — S' + SAVE.lbBest.stage + ' · ' + SAVE.lbBest.secs + 's', W / 2, H / 2 + 112 + 5 * 18 + 4);
+        ctx.fillText('YOU #' + LB.rank + ' — S' + SAVE.lbBest.stage + ' · ' + SAVE.lbBest.secs + 's', W / 2, H / 2 + 138 + 5 * 18 + 4);
       }
     }
     ctx.globalAlpha = 0.6 + 0.4 * Math.sin(elapsed * 4);
     ctx.fillStyle = '#00d2ff';
     if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
     ctx.font = 'bold 22px system-ui, sans-serif';
-    ctx.fillText('TAP TO RESTART', W / 2, H / 2 + 72);
+    ctx.fillText('TAP TO RESTART', W / 2, H / 2 + 88);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     // GDD v2.3 — SHARE button (emoji grid result)
     ctx.globalAlpha = 1;
@@ -1511,9 +1502,9 @@ function draw() {
       const c = PERK_UI.cards[i];
       const pulse = 1 + 0.02 * Math.sin(elapsed * 3 + i);
       ctx.save();
-      ctx.translate(c.x + c.w / 2, c.y + c.h / 2); ctx.scale(pulse, pulse);
+      ctx.translate(c.x + c.w / 2, c.y + c.h / 2); ctx.scale(pulse, pulse);   // local coords γύρω από το κέντρο της κάρτας
       ctx.shadowColor = '#ffd000'; ctx.shadowBlur = 16;
-      rr(c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 16);
+      rr(-c.w / 2, -c.h / 2, c.w, c.h, 16);
       ctx.fillStyle = 'rgba(19,26,48,0.95)'; ctx.fill();
       ctx.strokeStyle = '#ffd000'; ctx.lineWidth = 2.5; ctx.stroke();
       ctx.shadowBlur = 0;
