@@ -12,8 +12,21 @@ let flyers;         // soldiers flying from grid to wall slots
 let merging;        // {color, troops:[{x,y,color}], t}
 let refillTimer;
 
+function pickKind() {   // GDD v2.3 — είδος soldier με πιθανότητα ανά stage
+  let total = 0;
+  for (const k in SOLDIERS.kinds) if (stage >= SOLDIERS.kinds[k].minStage) total += SOLDIERS.kinds[k].w;
+  if (total <= 0) return 'normal';
+  let r = RNG() * total;
+  for (const k in SOLDIERS.kinds) {
+    if (stage < SOLDIERS.kinds[k].minStage) continue;
+    r -= SOLDIERS.kinds[k].w;
+    if (r <= 0) return k;
+  }
+  return 'normal';
+}
 function makeSoldier(color) {
-  return { color, x:0, y:0, tx:0, ty:0, born:elapsed };
+  const kind = pickKind();
+  return { color, kind, lock: kind === 'frozen' ? SOLDIERS.frozenLock : 0, x:0, y:0, tx:0, ty:0, born:elapsed };
 }
 
 // ---------- Grid helpers ----------
@@ -62,7 +75,7 @@ function refillTick(dt) {
 
 // ---------- Deploy / slots ----------
 function freeSlotIndex() {
-  for (let i = 0; i < SLOT_N; i++) if (slots[i] === null) return i;
+  for (let i = 0; i < slots.length; i++) if (slots[i] === null) return i;
   return -1;
 }
 function deploy(col, row) {
@@ -73,32 +86,44 @@ function deploy(col, row) {
   grid[col][row] = null;
   compactColumn(col);
   refillColumn(col, 1); // only ONE new soldier rises per deploy — grid gets scarce
+  // GDD v2.3 — κάθε deploy ξεκλειδώνει τα Frozen κατά 1
+  for (let c = 0; c < GRID.cols; c++) for (let r = 0; r < GRID.rows; r++) {
+    const g = grid[c][r];
+    if (g && g.kind === 'frozen' && g.lock > 0) g.lock--;
+  }
   const fromX = cellCX(col), fromY = cellCY(row);
   slots[si] = 'reserved';
-  flyers.push({ color: s.color, sx: fromX, sy: fromY, slot: si, t: 0, dur: PACING.flyerDur });
+  flyers.push({ color: s.color, kind: s.kind, sx: fromX, sy: fromY, slot: si, t: 0, dur: PACING.flyerDur });
   sDeploy(s.color);   // v2.3 — ήχος ανά χρώμα
 }
 function landFlyer(f) {
   slots[f.slot] = {
-    color: f.color, ammo: META.ammo + perkAmmo(), maxAmmo: META.ammo + perkAmmo(),   // GDD v2.3 — perk ammo
+    color: f.color, kind: f.kind || 'normal', lock: 0,   // GDD v2.3 — soldier kind στο slot
+    ammo: META.ammo + perkAmmo(), maxAmmo: META.ammo + perkAmmo(),   // GDD v2.3 — perk ammo
     x: slotX(f.slot), y: SLOT_Y,
     fireCd: PACING.initialFireCd, leaving: 0
   };
   checkMerge();
 }
 
-// ---------- 3-match merge ----------
+// ---------- 3-match merge (GDD v2.3 — Rainbow = joker, μετράει για κάθε χρώμα) ----------
 function checkMerge() {
   const counts = { red: 0, blue: 0, yellow: 0 };
-  for (let i = 0; i < SLOT_N; i++) {
-    if (slots[i] && slots[i] !== 'reserved') counts[slots[i].color]++;
+  let rainbows = 0;
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (!s || s === 'reserved') continue;
+    if (s.kind === 'rainbow') rainbows++;
+    else counts[s.color]++;
   }
   for (const key of COLOR_KEYS) {
-    if (counts[key] >= PACING.mergeCount) {
+    if (counts[key] + rainbows >= PACING.mergeCount) {
       const troops = [];
-      for (let i = 0; i < SLOT_N; i++) {
-        if (slots[i] && slots[i] !== 'reserved' && slots[i].color === key) {
-          troops.push({ x: slots[i].x, y: slots[i].y, color: key });
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i];
+        if (!s || s === 'reserved') continue;
+        if (s.color === key || s.kind === 'rainbow') {
+          troops.push({ x: s.x, y: s.y, color: key, kind: s.kind });
           slots[i] = null;
         }
       }
@@ -113,13 +138,16 @@ function checkMerge() {
 function soldierFire(s, dt) {
   s.fireCd -= dt;
   if (s.fireCd > 0) return;
-  // nearest enemy of same color = closest to the wall (max y)
+  // στόχος: ίδιου χρώματος & πιο κοντά στο wall (max y). Rainbow: οποιοσδήποτε. Shielded: μόνο αν η ασπίδα ταιριάζει.
   let best = null;
   for (const e of enemies) {
-    if (e.color === s.color && (!best || e.y > best.y)) best = e;
+    if (e.type === 'boss') continue;
+    const match = s.kind === 'rainbow' ? true
+      : (e.color === s.color && (e.type !== 'shielded' || e.shieldColor === s.color));
+    if (match && (!best || e.y > best.y)) best = e;
   }
   if (!best) { s.fireCd = PACING.fireWait; return; }
-  s.fireCd = PACING.fireCooldown * perkCdMult();   // GDD v2.3 — perk rapid
+  s.fireCd = PACING.fireCooldown * perkCdMult() * (s.kind === 'sniper' ? SOLDIERS.kinds.sniper.cdMul : 1);   // GDD v2.3 — sniper μισός ρυθμός
   s.ammo--;
   projectiles.push({ x: s.x, y: s.y - 18, target: best, color: s.color, speed: PACING.projectileSpeed * perkProjMult(), kind: s.kind || 'normal' });   // GDD v2.3 — perk haste + soldier kind
   sShoot(s.color);   // v2.3 — ήχος ανά χρώμα

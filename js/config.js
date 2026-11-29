@@ -17,7 +17,7 @@ const WALL_H  = 36;
 const WALL_Y  = TOP_H - WALL_H;                // top edge of the wall
 const SLOT_N  = 5;
 const SLOT_Y  = WALL_Y - 30;                   // soldiers stand here
-const slotX   = i => W / 2 + (i - (SLOT_N - 1) / 2) * (W / SLOT_N);
+function slotX(i) { const n = (typeof slots !== 'undefined' && slots && slots.length) ? slots.length : SLOT_N; return W / 2 + (i - (n - 1) / 2) * (W / n); }   // GDD v2.3 — dynamic slots (perk)
 
 const GRID = { cols:5, rows:4, cell:80 };
 GRID.w = GRID.cols * GRID.cell;                // 400
@@ -123,7 +123,20 @@ const TYPES = {
   splitter: { hp: 2, speed: 1.1,  r: 16, splits: 2 },       // splits into minis on death (stage 3+)
   bomber:   { hp: 2, speed: 0.9,  r: 16, wallDamage: 20 },  // explodes on the wall (stage 3+)
   mini:     { hp: 1, speed: 1.4,  r: 10 },                   // splitter's children
+  shielded: { hp: 3, speed: 1,    r: 17, shieldEvery: 3 },   // GDD v2.3 — ασπίδα αλλάζει χρώμα κάθε 3s (stage 3+)
+  thief:    { hp: 2, speed: 1.15, r: 15, wallLock: 5 },       // GDD v2.3 — στο wall κλειδώνει slot για 5s (stage 7+)
   boss:     { hp: 0, speed: 0,    r: 46 }                // big hexagon + colored shield
+};
+
+// ---------- Ειδικοί soldiers (GDD v2.3 βήμα 4) ----------
+const SOLDIERS = {
+  frozenLock: 2,   // deploys που χρειάζεται για ξεκλείδωμα
+  kinds: {
+    sniper:  { minStage: 2, w: 0.10, dmgMul: 2,   cdMul: 2   },  // διπλή ζημιά, μισός ρυθμός
+    splash:  { minStage: 2, w: 0.07, dmgMul: 0.7, area: 70  },   // splash σε γειτονικούς ίδιου χρώματος
+    rainbow: { minStage: 3, w: 0.05, dmgMul: 0.6 },             // χτυπά ΟΛΑ τα χρώματα, joker στο merge
+    frozen:  { minStage: 4, w: 0.06 }                           // κλειδωμένο, ξεκλειδώνει μετά από N deploys
+  }
 };
 
 // ---------- Stage modifiers (v2.1 — ένα τυχαίο ανά stage, από stage 2+) ----------

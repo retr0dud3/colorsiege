@@ -160,6 +160,8 @@ function handleTap(p) {
     const r = Math.floor((p.y - GRID.y0) / GRID.cell);
     if (c < 0 || c >= GRID.cols || r < 0 || r >= GRID.rows) return;
     if (!grid[c][r]) return;
+    // GDD v2.3 — Frozen με lock>0 δεν πατιέται
+    if (grid[c][r].kind === 'frozen' && grid[c][r].lock > 0) { cellShake[c][r] = 0.35; sError(); return; }
     if (isFree(c, r)) { sTap(grid[c][r].color); if (stage === 1 && SAVE && !SAVE.seenIntro) { SAVE.seenIntro = true; persistSave(); } deploy(c, r); }
     else { cellShake[c][r] = 0.35; sError(); }
   }
@@ -241,9 +243,10 @@ function update(dt) {
   }
 
   // slot soldiers
-  for (let i = 0; i < SLOT_N; i++) {
+  for (let i = 0; i < slots.length; i++) {
     const s = slots[i];
     if (!s || s === 'reserved') continue;
+    if (s.lock > 0) { s.lock -= dt; continue; }   // GDD v2.3 — thief lock: δεν πυροβολεί
     if (s.leaving > 0) {
       s.leaving -= dt;
       if (s.leaving <= 0) { slots[i] = null; continue; }
@@ -1012,7 +1015,7 @@ function draw() {
 
 
   // slot markers
-  for (let i = 0; i < SLOT_N; i++) {
+  for (let i = 0; i < slots.length; i++) {
     const x = slotX(i), y = SLOT_Y + 16;
     const occ = slots[i] && slots[i] !== 'reserved';
     ctx.save();
@@ -1024,12 +1027,18 @@ function draw() {
   }
 
   // slot soldiers + ammo bars
-  for (let i = 0; i < SLOT_N; i++) {
+  for (let i = 0; i < slots.length; i++) {
     const s = slots[i];
     if (!s || s === 'reserved') continue;
     const fade = s.leaving > 0 ? Math.max(0, s.leaving / PACING.leavingTime) : 1;
     const sc = s.leaving > 0 ? 1 + (1 - fade) * 0.6 : 1;
-    drawSoldierShape(s.x, s.y, PALETTE[s.color], sc, true, fade);
+    drawSoldierShape(s.x, s.y, PALETTE[s.color], sc, true, fade, s.kind, s.lock || 0);
+    if (s.lock > 0) {   // GDD v2.3 — lock icon πάνω από τον soldier
+      ctx.save(); ctx.fillStyle = '#cfe6ff';
+      rr(s.x - 5, s.y - 40, 10, 9, 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(s.x, s.y - 41, 4, Math.PI, 0); ctx.strokeStyle = '#cfe6ff'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.restore();
+    }
     // ammo bar
     const aw = 30, ah = 5;
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
@@ -1041,7 +1050,7 @@ function draw() {
   // merging troops
   if (merging) {
     for (const tr of merging.troops) {
-      drawSoldierShape(tr.x, tr.y, PALETTE[tr.color], 1.15, true, 1);
+      drawSoldierShape(tr.x, tr.y, PALETTE[tr.color], 1.15, true, 1, tr.kind, 0);
     }
     // charging glow at merge point
     ctx.save();
@@ -1063,7 +1072,7 @@ function draw() {
       }
       ctx.globalAlpha = 1;
     }
-    drawSoldierShape(f.cx, f.cy, PALETTE[f.color], 1, true, 1);
+    drawSoldierShape(f.cx, f.cy, PALETTE[f.color], 1, true, 1, f.kind, 0);
   }
 
   // ---- grid zone ----
@@ -1096,7 +1105,7 @@ function draw() {
       if (cellShake[c][r] > 0) ox = Math.sin(cellShake[c][r] * 45) * 5 * (cellShake[c][r] / 0.35);
       const pulse = free ? 1 + 0.05 * Math.sin(elapsed * 5 + c) : 1;
       if (free) {
-        drawSoldierShape(s.x + ox, s.y, PALETTE[s.color], pulse, true, 1);
+        drawSoldierShape(s.x + ox, s.y, PALETTE[s.color], pulse, true, 1, s.kind, s.lock || 0);
         // glow ring under free soldier
         ctx.save();
         ctx.globalAlpha = 0.5 + 0.3 * Math.sin(elapsed * 5);
@@ -1105,7 +1114,7 @@ function draw() {
         ctx.beginPath(); ctx.arc(s.x + ox, s.y, 26, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       } else {
-        drawSoldierShape(s.x + ox, s.y, PALETTE[s.color], 1, false, 0.38);
+        drawSoldierShape(s.x + ox, s.y, PALETTE[s.color], 1, false, 0.38, s.kind, s.lock || 0);
       }
     }
   }

@@ -17,7 +17,10 @@ function pickElite() { const k = Object.keys(ELITES); return k[(RNG() * k.length
 function pickType() {
   if (stage <= 1) return RNG() < PACING.stage1SprinterChance ? 'sprinter' : 'normal';   // v2.6 — λίγη ποικιλία από το stage 1
   const w = [['normal', 1], ['sprinter', 0.25], ['shifter', 0.2], ['tank', 0.15]];
-  if (stage >= 2) { w.push(['splitter', 0.09], ['bomber', 0.08]); }   // variety from stage 2
+  if (stage >= 2) w.push(['bomber', 0.07]);
+  if (stage >= 3) w.push(['shielded', 0.12]);    // GDD v2.3 βήμα 4
+  if (stage >= 5) w.push(['splitter', 0.10]);    // GDD v2.3 — splitter από stage 5
+  if (stage >= 7) w.push(['thief', 0.08]);       // GDD v2.3 βήμα 4
   let sum = 0; for (const pair of w) sum += pair[1];
   let r = RNG() * sum;
   for (const pair of w) { r -= pair[1]; if (r <= 0) return pair[0]; }
@@ -62,6 +65,7 @@ function spawnTick(dt) {
         x: p.x, y: PACING.enemySpawnY, r,
         color: p.color, hp, maxHp: hp,
         type: p.type, elite: p.elite || null, boost: 1, rage: 1,
+        shieldColor: p.type === 'shielded' ? p.color : null, shieldT: TYPES.shielded ? TYPES.shielded.shieldEvery : 3,
         speed: difficulty().speed * T.speed * rushMul * rand(PACING.speedVar[0], PACING.speedVar[1]),
         wobble: Math.random() * Math.PI * 2,
         colorT: T.colorEvery || 0
@@ -139,10 +143,26 @@ function projectileTick(dt) {
           burst(tgt.x, tgt.y, '#aaaaaa', 4, 120);   // blocked by shield
           sBlock();
         }
+      } else if (tgt.type === 'shielded' && tgt.shieldColor !== p.color) {
+        burst(tgt.x, tgt.y, '#aaaaaa', 4, 120);   // GDD v2.3 — ασπίδα: μπλοκάρεται
+        sBlock();
+        projectiles.splice(i, 1);
+        continue;
       } else {
-        const dmg = perkDmg() * (p.kind === 'sniper' ? 2 : p.kind === 'rainbow' ? 0.6 : 1);
+        const kd = (p.kind && SOLDIERS.kinds[p.kind]) ? (SOLDIERS.kinds[p.kind].dmgMul || 1) : 1;   // GDD v2.3 — sniper x2, splash/rainbow x0.7/0.6
+        const dmg = perkDmg() * kd;
         tgt.hp -= dmg;
         burst(tgt.x, tgt.y, p.color, 6, 160);
+        // GDD v2.3 — splash: ζημιά και σε γειτονικούς ίδιου χρώματος
+        if (p.kind === 'splash') {
+          for (const o of enemies) {
+            if (o === tgt || o.hp <= 0 || o.type === 'boss') continue;
+            if (o.color === tgt.color && Math.hypot(o.x - tgt.x, o.y - tgt.y) < SOLDIERS.kinds.splash.area) {
+              o.hp -= dmg * SOLDIERS.kinds.splash.dmgMul;
+              burst(o.x, o.y, p.color, 4, 120);
+            }
+          }
+        }
         floater(tgt.x + rand(-6, 6), tgt.y - tgt.r - 6, '1', 'rgba(255,255,255,0.9)', 12);   // v2.1 damage number
         sHit(tgt.color);   // v2.3 — ήχος ανά χρώμα
         shakeMag = Math.min(20, shakeMag + 1.5);
@@ -226,6 +246,16 @@ function enemyTick(dt) {
     e.wobble += dt * 3;
     e.y += e.speed * e.boost * (e.rage || 1) * dt;   // v2.1 — aura haste + rage multipliers
     e.x += Math.sin(e.wobble) * 14 * dt;
+    if (e.type === 'shielded') {   // GDD v2.3 — η ασπίδα αλλάζει χρώμα κάθε 3s
+      e.shieldT -= dt;
+      if (e.shieldT <= 0) {
+        e.shieldT = TYPES.shielded.shieldEvery;
+        let nc; do { nc = randColor(); } while (nc === e.shieldColor);
+        e.shieldColor = nc;
+        burst(e.x, e.y, PALETTE[nc], 8, 160);
+        sBlock();
+      }
+    }
     if (e.type === 'shifter') {
       e.colorT -= dt;
       if (e.colorT <= 0) {
@@ -247,6 +277,16 @@ function enemyTick(dt) {
       sWall(e.color);   // v2.3 — ήχος ανά χρώμα
       if (isBomber) hitstop();
       if (isBomber) { sSuper(); ring(e.x, WALL_Y - 6, '#ffd000'); }
+      if (e.type === 'thief') {   // GDD v2.3 — κλειδώνει ένα κατειλημμένο slot για 5s
+        const occ = [];
+        for (let j = 0; j < slots.length; j++) if (slots[j] && slots[j] !== 'reserved') occ.push(j);
+        if (occ.length) {
+          const j = occ[(Math.random() * occ.length) | 0];
+          slots[j].lock = TYPES.thief.wallLock;
+          burst(slotX(j), SLOT_Y, '#cfe6ff', 12, 200);
+          sError();
+        }
+      }
       haptic(isBomber ? 90 : 45);
       shakeMag = Math.min(24, shakeMag + (isBomber ? 16 : 9));
       flashA = 0.25; flashColor = '#ff3b5c';
@@ -393,6 +433,20 @@ function drawEnemy(e) {
     // shifting ring
     ctx.beginPath(); ctx.arc(0, 0, e.r + 5, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 3; ctx.stroke();
+  }
+  if (e.type === 'shielded') {   // GDD v2.3 — ασπίδα με τρέχον χρώμα (διακεκομμένος δαχτυλίδι)
+    ctx.save();
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, e.r + 7, 0, Math.PI * 2);
+    ctx.strokeStyle = PALETTE[e.shieldColor] || '#fff'; ctx.lineWidth = 4;
+    ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (e.type === 'thief') {      // GDD v2.3 — κλειδαριά
+    ctx.fillStyle = '#0a0e1a';
+    rr(-5, -2, 10, 9, 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -3, 4, Math.PI, 0); ctx.strokeStyle = '#0a0e1a'; ctx.lineWidth = 2.5; ctx.stroke();
   }
   if (e.type === 'splitter') {
     // inner core (splits on death)
