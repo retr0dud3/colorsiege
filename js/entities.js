@@ -313,6 +313,7 @@ function enemyTick(dt) {
 
 // ---------- Super bomb ----------
 function superBombBoom(m) {
+  if (SAVE && !SAVE.tutorialDone) { SAVE.tutorialDone = true; persistSave(); }   // GDD v2.3 — tutorial done με το πρώτο Super Bomb
   flashA = 0.55; flashColor = PALETTE[m.color];
   shakeMag = 22;
   slowmo(); hitstop();   // v2.3 — slow-mo + hit-stop στη Super Bomb
@@ -379,6 +380,26 @@ function floatersTick(dt) {
 }
 
 // ---------- Drawing helpers (entities) ----------
+// GDD v2.3 βήμα 8 — σχήμα ανά χρώμα για αχρωματοψία: red=▲, blue=◆, yellow=★
+function drawColorGlyph(color, x, y, size, fill) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = fill || 'rgba(8,10,20,0.85)';
+  ctx.beginPath();
+  if (color === 'red') {          // τρίγωνο
+    ctx.moveTo(0, size * 0.8); ctx.lineTo(-size, -size * 0.7); ctx.lineTo(size, -size * 0.7);
+  } else if (color === 'blue') {  // ρόμβος
+    ctx.moveTo(0, -size); ctx.lineTo(size * 0.8, 0); ctx.lineTo(0, size); ctx.lineTo(-size * 0.8, 0);
+  } else {                        // αστέρι (yellow)
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + i * Math.PI * 2 / 5, a2 = a + Math.PI / 5;
+      i ? ctx.lineTo(Math.cos(a) * size, Math.sin(a) * size) : ctx.moveTo(Math.cos(a) * size, Math.sin(a) * size);
+      ctx.lineTo(Math.cos(a2) * size * 0.45, Math.sin(a2) * size * 0.45);
+    }
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
 function rr(x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -520,6 +541,10 @@ function drawEnemy(e) {
       ctx.beginPath(); ctx.arc(0, 0, e.r + 16, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 3; ctx.stroke();
     }
+  }
+  // GDD v2.3 — color glyph (shapes mode) πάνω στο σώμα
+  if (!isBoss && SAVE && SAVE.settings && SAVE.settings.shapes && e.type !== 'mini') {
+    drawColorGlyph(e.shieldColor && e.type === 'shielded' ? e.shieldColor : e.color, 0, e.r * 0.25, e.r * 0.55);
   }
   // eyes
   const es = isBoss ? 5 : 3.4;

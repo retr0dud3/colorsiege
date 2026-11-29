@@ -67,7 +67,7 @@ function reset() {
   runPerks = {}; perkChoices = null;                    // GDD v2.3 — perks (run-scoped)
   lbSubmitted = false;                                  // v2.2 — ένα leaderboard submit ανά run
   paused = false;                                       // v2.9
-  slowmoT = 0; hitStopT = 0;                            // v2.3 feel
+  slowmoT = 0; hitStopT = 0; tutStep = 0;              // v2.3 feel + tutorial
   themeIdx = (RNG() * THEMES.length) | 0; themeFrom = themeIdx; themeBlend = 1;   // v2.6 — τυχαίο theme κάθε run (seeded στο daily)
   setSong(themeIdx);
   startMusic();
@@ -98,6 +98,7 @@ function stageClear() {
   addCoins(25 * stage);   // boss bounty
   banner = { t: 0, text: 'STAGE ' + stage };
   track('stage_start', { stage });                 // GDD v2.3 — analytics
+  if (!SAVE.tutorialDone) { SAVE.tutorialDone = true; persistSave(); }   // GDD v2.3 — tutorial done στο stage 2
   phase = 'perks'; perkChoices = rollPerks();      // GDD v2.3 βήμα 2 — επιλογή perk ανάμεσα στα stages
   stageTimer = 0;
   flashA = 0.4; flashColor = '#3dff8f';
@@ -173,7 +174,7 @@ function handleTap(p) {
     if (!grid[c][r]) return;
     // GDD v2.3 — Frozen με lock>0 δεν πατιέται
     if (grid[c][r].kind === 'frozen' && grid[c][r].lock > 0) { cellShake[c][r] = 0.35; sError(); return; }
-    if (isFree(c, r)) { sTap(grid[c][r].color); if (stage === 1 && SAVE && !SAVE.seenIntro) { SAVE.seenIntro = true; persistSave(); } deploy(c, r); }
+    if (isFree(c, r)) { sTap(grid[c][r].color); deploy(c, r); }
     else { cellShake[c][r] = 0.35; sError(); }
   }
 }
@@ -189,8 +190,8 @@ window.addEventListener('keydown', e => {
 });
 
 // ---------- Update ----------
-function slowmo() { slowmoT = FEEL.slowmoDur; }     // GDD v2.3 — slow-mo (Super Bomb / boss death)
-function hitstop() { hitStopT = FEEL.hitStop; }     // GDD v2.3 — hit-stop 50ms σε δυνατά χτυπήματα
+function slowmo() { if (SAVE && SAVE.settings && SAVE.settings.reduceFX) return; slowmoT = FEEL.slowmoDur; }     // GDD v2.3 — slow-mo (off με reduceFX)
+function hitstop() { if (SAVE && SAVE.settings && SAVE.settings.reduceFX) return; hitStopT = FEEL.hitStop; }     // GDD v2.3 — hit-stop (off με reduceFX)
 function update(dt) {
   elapsed += dt;   // advances in menus too (for UI pulses)
   if (state !== 'play') {
@@ -322,6 +323,7 @@ function update(dt) {
   shakeMag *= Math.exp(-PACING.shakeDecay * dt);
   if (shakeMag < 0.05) shakeMag = 0;
   flashA = Math.max(0, flashA - dt * PACING.flashDecay);
+  if (SAVE && SAVE.settings && SAVE.settings.reduceFX) { shakeMag = 0; flashA = 0; }   // GDD v2.3 — CALM mode
   if (streakFlash > 0) streakFlash -= dt;   // v2.1 kill-streak flash
 
   // low HP alarm
@@ -473,6 +475,12 @@ const BASE_UI = {
   achY: 706,
   mute: { x: 66, y: 120, r: 24 },
   haptics: { x: 142, y: 120, r: 24 },
+  // GDD v2.3 βήμα 8 — settings toggles: shapes / reduceFX / analytics
+  setBtns: [
+    { id: 'shapes',    x: 224, y: 120, r: 20 },
+    { id: 'reduceFX',  x: 274, y: 120, r: 20 },
+    { id: 'analytics', x: 324, y: 120, r: 20 }
+  ],
   overBase: { x: W - 128, y: 36, w: 108, h: 46 },
   shareBtn: { x: W - 128, y: 96, w: 108, h: 46 }   // GDD v2.3 — share result στο game over
 };
@@ -545,6 +553,15 @@ function handleBaseTap(p) {
   }
   if (inCircle(p, BASE_UI.mute)) { setMuted(!muted); return; }
   if (inCircle(p, BASE_UI.haptics)) { setHaptics(!hapticsOn); return; }
+  // GDD v2.3 — settings toggles
+  for (const b of BASE_UI.setBtns) {
+    if (inCircle(p, b)) {
+      SAVE.settings[b.id] = !SAVE.settings[b.id];
+      persistSave();
+      haptic(20);
+      return;
+    }
+  }
 }
 function drawUpgradeIcon(kind, x, y, col) {
   ctx.save();
@@ -704,6 +721,29 @@ function drawBase() {
   ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText('SOUND', BASE_UI.mute.x, BASE_UI.mute.y + 40);
   ctx.fillText('HAPTIC', hc.x, hc.y + 40);
+  // GDD v2.3 — settings icons (shapes / reduceFX / analytics)
+  for (const b of BASE_UI.setBtns) {
+    const on = SAVE.settings[b.id];
+    ctx.save();
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(10,16,32,0.65)'; ctx.fill();
+    ctx.strokeStyle = on ? '#3dff8f' : 'rgba(160,200,255,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = on ? '#3dff8f' : '#cfe6ff'; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    if (b.id === 'shapes') {          // τρίγωνο+ρόμβος+αστέρι miniature
+      drawColorGlyph('red', b.x - 8, b.y, 5);
+      drawColorGlyph('blue', b.x, b.y + 2, 5);
+      ctx.fillStyle = on ? '#3dff8f' : '#cfe6ff';
+      drawColorGlyph('yellow', b.x + 8, b.y, 5, ctx.fillStyle);
+    } else if (b.id === 'reduceFX') { // "zzz" / μειωμένα εφέ
+      ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('FX', b.x, b.y + 5);
+    } else {                          // analytics: mini bars
+      for (let i = 0; i < 3; i++) { ctx.fillRect(b.x - 8 + i * 6, b.y + 6 - (i + 1) * 4, 4, (i + 1) * 4); }
+    }
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(b.id === 'shapes' ? 'SHAPE' : b.id === 'reduceFX' ? 'CALM' : 'STATS', b.x, b.y + 36);
+  }
 
   // v2.2 — RANK/SHOP toggle button (always visible)
   const rb = BASE_UI.rank;
@@ -1244,20 +1284,28 @@ function draw() {
   ctx.closePath(); ctx.fill();
   ctx.restore();
 
-  // first-run hint: pulsing ring on the first free cell (stage 1 only)
-  if (state === 'play' && stage === 1 && SAVE && !SAVE.seenIntro) {
-    for (let c = 0; c < GRID.cols; c++) {
-      const r = topFree(c);
-      if (r >= 0 && grid[c][r]) {
-        const cx = grid[c][r].x, cy = grid[c][r].y;
-        ctx.save();
-        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(elapsed * 6);
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(cx, cy, 30 + 4 * Math.sin(elapsed * 6), 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-        break;
+  // GDD v2.3 βήμα 8 — tutorial χωρίς κείμενο (μόνο στο πρώτο run, stage 1): παλμικό ring ανά βήμα
+  if (state === 'play' && stage === 1 && SAVE && !SAVE.tutorialDone) {
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.4 * Math.sin(elapsed * 6);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+    if (tutStep === 0) {          // βήμα 1: πατήστε τον ελεύθερο στρατιώτη (πρώτο free cell)
+      for (let c = 0; c < GRID.cols; c++) {
+        const r = topFree(c);
+        if (r >= 0 && grid[c][r]) {
+          ctx.beginPath(); ctx.arc(grid[c][r].x, grid[c][r].y, 30 + 4 * Math.sin(elapsed * 6), 0, Math.PI * 2); ctx.stroke();
+          break;
+        }
       }
+    } else if (tutStep === 1) {   // βήμα 2: τα slots στο τείχος
+      for (let i = 0; i < slots.length; i++) {
+        ctx.beginPath(); ctx.arc(slotX(i), SLOT_Y + 16, 26 + 3 * Math.sin(elapsed * 6), 0, Math.PI * 2); ctx.stroke();
+      }
+    } else {                      // βήμα 3: φόρτιση ulti / super bomb
+      const ub = ULTI.bar;
+      ctx.beginPath(); ctx.arc(ub.x + ub.w + 12, ub.y + ub.h / 2, 26 + 3 * Math.sin(elapsed * 6), 0, Math.PI * 2); ctx.stroke();
     }
+    ctx.restore();
   }
 
   // particles (additive)

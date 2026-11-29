@@ -91,6 +91,7 @@ function deploy(col, row) {
     const g = grid[c][r];
     if (g && g.kind === 'frozen' && g.lock > 0) g.lock--;
   }
+  tutStep = 1;   // GDD v2.3 — tutorial βήμα 2
   const fromX = cellCX(col), fromY = cellCY(row);
   slots[si] = 'reserved';
   flyers.push({ color: s.color, kind: s.kind, sx: fromX, sy: fromY, slot: si, t: 0, dur: PACING.flyerDur });
@@ -128,6 +129,7 @@ function checkMerge() {
         }
       }
       merging = { color: key, troops, t: 0, mx: W / 2, my: SLOT_Y - 78 };
+      tutStep = 2;   // GDD v2.3 — tutorial βήμα 3
       sMerge();
       return;
     }
