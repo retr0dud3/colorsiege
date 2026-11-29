@@ -161,7 +161,7 @@ const ULTI = {
   perKill: 4,
   perSuper: 25,
   cooldown: 12,          // s mellan uses — no spam
-  damage: 2,
+  damage: 3,           // η shockwave σκοτώνει κανονικούς/sprinters/shifters/shielded (ULTI.damage 2→3 για να "νιώθει" το clear — tanks μένουν)
   push: 130,             // px pushed up
   speed: 900,            // wavefront speed px/s
   bar: { x: 70, y: 540, w: 400, h: 22 }   // στον ελεύθερο χώρο μεταξύ wall και grid

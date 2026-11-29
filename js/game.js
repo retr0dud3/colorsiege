@@ -370,6 +370,14 @@ function gameOver() {
     SAVE.lbBest = { stage, secs, score: lbScore(stage, secs) };
     persistSave();
   }
+  // συγχρονισμός ονόματος από το input (αν το πληκτρολόγησε ο χρήστης και δεν πρόλαβε το input event)
+  try {
+    const el = document.getElementById('callsign');
+    if (el && el.value) {
+      const v = el.value.toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 12);
+      if (v) { SAVE.name = v; persistSave(); }
+    }
+  } catch (e) {}
   lbSubmit(stage, secs);
   lbRefresh();
   shakeMag = 26;
@@ -559,7 +567,11 @@ function handleBaseTap(p) {
   if (inRect(p, BASE_UI.daily)) { beginRun(true); return; }
   if (inRect(p, BASE_UI.rank)) {   // v2.2 — shop <-> leaderboard tab
     baseTab = baseTab === 'shop' ? 'rank' : 'shop';
-    if (baseTab === 'rank') lbRefresh();
+    if (baseTab === 'rank') {
+      lbRefresh();
+      const el = document.getElementById('callsign');   // συγχρονισμός input με το αποθηκευμένο όνομα
+      if (el && document.activeElement !== el) el.value = SAVE.name || '';
+    }
     haptic(20);
     return;
   }
@@ -567,6 +579,13 @@ function handleBaseTap(p) {
     // GDD v2.3 — filter tabs ALL / DAILY / WEEK
     for (let i = 0; i < LB_TABS.length; i++) {
       if (inRect(p, LB_TABS[i])) { LB.filter = LB_TABS[i].id; lbRefresh(); return; }
+    }
+    // tap στην κεφαλίδα του rank panel → focus το callsign input (άνοιγμα πληκτρολογίου στο κινητό)
+    if (p.y >= 268 && p.y <= 312 && p.x >= 36 && p.x <= 504) {
+      const el = document.getElementById('callsign');
+      if (el) { el.value = SAVE.name || el.value; try { el.focus(); } catch (e) {} }
+      lbRefresh();
+      return;
     }
     if (p.y >= 200 && p.y <= 780 && p.x >= 30 && p.x <= W - 30) { lbRefresh(); return; }
   }
@@ -1612,6 +1631,9 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+// το save να γράφεται πάντα πριν κλείσει/κρυφτεί η σελίδα (το όνομα να μη χάνεται αν σκοτωθεί το PWA)
+window.addEventListener('pagehide', () => { try { persistSave(); } catch (e) {} });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { try { persistSave(); } catch (e) {} } });
 
 // ---------- Main loop ----------
 loadSave();
