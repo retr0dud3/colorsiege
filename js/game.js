@@ -54,6 +54,7 @@ function reset() {
   combo = 0; comboT = 0; surge = 0;
   surgeT = rand(PACING.surgeFirstMin, PACING.surgeFirstMax);   // v2.6 — το πρώτο SURGE σε τυχαίο χρόνο
   stageMod = pickMod(stage); modCoinMult = (stageMod && stageMod.id === 'golden') ? stageMod.coinMul : 1; streakFlash = 0;   // v2.6 — mild modifier ήδη από stage 1
+  runPerks = {}; perkChoices = null;                    // GDD v2.3 — perks (run-scoped)
   lbSubmitted = false;                                  // v2.2 — ένα leaderboard submit ανά run
   paused = false;                                       // v2.9
   slowmoT = 0; hitStopT = 0;                            // v2.3 feel
@@ -86,13 +87,15 @@ function stageClear() {
   wallHP = Math.min(META.wallHPMax, wallHP + STAGES.healOnClear + META.repair);   // +25 HP repair (+repair kit)
   addCoins(25 * stage);   // boss bounty
   banner = { t: 0, text: 'STAGE ' + stage };
-  phase = 'fight'; stageTimer = 0;
+  track('stage_start', { stage });                 // GDD v2.3 — analytics
+  phase = 'perks'; perkChoices = rollPerks();      // GDD v2.3 βήμα 2 — επιλογή perk ανάμεσα στα stages
+  stageTimer = 0;
   flashA = 0.4; flashColor = '#3dff8f';
   shakeMag = Math.min(26, shakeMag + 10);
 }
 
 // ---------- Ulti ----------
-function addUlti(n) { ultiCharge = Math.min(ULTI.max, ultiCharge + n * META.ultiMult); }
+function addUlti(n) { ultiCharge = Math.min(ULTI.max, ultiCharge + n * META.ultiMult * perkUltiMult()); }   // GDD v2.3 — perk ulti
 function canUlti() { return ultiCharge >= ULTI.max && ultiCd <= 0; }
 function fireUlti() {
   ultiCharge = 0;
@@ -127,6 +130,20 @@ function handleTap(p) {
       if (inRect(p, BASE_UI.pexitBtn)) { quitToBase(); return; }
       paused = false; startMusic(); haptic(20);   // οπουδήποτε αλλιώς = resume
       return;
+    }
+    // GDD v2.3 — perk choice interstitial (μετά από κάθε stage)
+    if (phase === 'perks' && perkChoices) {
+      for (let i = 0; i < perkChoices.length; i++) {
+        if (inRect(p, PERK_UI.cards[i])) {
+          applyPerk(perkChoices[i]);
+          haptic(40);
+          perkChoices = null;
+          phase = 'fight'; stageTimer = 0;
+          flashA = 0.3; flashColor = '#ffd000';
+          return;
+        }
+      }
+      return;   // στο perks phase μόνο τα cards πατιούνται
     }
     if (inCircle(p, BASE_UI.pauseBtn)) { paused = true; stopMusic(); haptic(30); sTap(); return; }
     if (inCircle(p, BASE_UI.exitBtn)) { quitToBase(); return; }
@@ -188,9 +205,9 @@ function update(dt) {
   if (phase === 'fight') {
     stageTimer += dt;
     if (stageTimer >= STAGES.duration) startWarning();
-    // SURGE rhythm event
+    // SURGE rhythm event (GDD v2.3 — perk 'surge' το κάνει συχνότερο)
     surgeT += dt;
-    if (surgeT >= PACING.surgeEvery && surge <= 0) {
+    if (surgeT >= perkSurgeEvery() && surge <= 0) {
       surgeT = 0; surge = PACING.surgeDur;
       banner = { t: 0, text: 'SURGE' };
       surgeBurst();
@@ -441,7 +458,12 @@ const BASE_UI = {
   achY: 706,
   mute: { x: 66, y: 120, r: 24 },
   haptics: { x: 142, y: 120, r: 24 },
-  overBase: { x: W - 128, y: 36, w: 108, h: 46 }
+  overBase: { x: W - 128, y: 36, w: 108, h: 46 },
+  shareBtn: { x: W - 128, y: 96, w: 108, h: 46 }   // GDD v2.3 — share result στο game over
+};
+// GDD v2.3 — 3 perk cards στο interstitial
+const PERK_UI = {
+  cards: [0, 1, 2].map(i => ({ x: 40 + i * 160, y: H / 2 - 100, w: 140, h: 190 }))
 };
 function inRect(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
 function inCircle(p, c) { return Math.hypot(p.x - c.x, p.y - c.y) <= c.r; }
@@ -504,6 +526,31 @@ function drawUpgradeIcon(kind, x, y, col) {
   } else if (kind === 'wave') {           // v2.1 SHOCK CORE
     ctx.lineWidth = 3; ctx.lineCap = 'round';
     for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(0, 0, i * 6, -2.2, -0.9); ctx.stroke(); }
+  } else if (kind === 'bolt') {           // GDD v2.3 perk dmg
+    ctx.beginPath();
+    ctx.moveTo(-2, -13); ctx.lineTo(7, -1); ctx.lineTo(2, -1); ctx.lineTo(4, 13); ctx.lineTo(-6, 0); ctx.lineTo(-2, 0);
+    ctx.closePath(); ctx.fill();
+  } else if (kind === 'plus') {           // GDD v2.3 perk slot
+    rr(-3, -12, 6, 24, 3); ctx.fill();
+    rr(-12, -3, 24, 6, 3); ctx.fill();
+  } else if (kind === 'heart') {          // GDD v2.3 perk vamp
+    ctx.beginPath();
+    ctx.moveTo(0, 11);
+    ctx.bezierCurveTo(-13, 1, -11, -9, -5, -9);
+    ctx.bezierCurveTo(-1, -9, 0, -5, 0, -3);
+    ctx.bezierCurveTo(0, -5, 1, -9, 5, -9);
+    ctx.bezierCurveTo(11, -9, 13, 1, 0, 11);
+    ctx.closePath(); ctx.fill();
+  } else if (kind === 'eye') {            // GDD v2.3 perk focus
+    ctx.beginPath(); ctx.ellipse(0, 0, 12, 7, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === 'storm') {          // GDD v2.3 perk surge
+    ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-10 + i * 9, -6); ctx.lineTo(-6 + i * 9, 2); ctx.lineTo(-9 + i * 9, 2); ctx.lineTo(-4 + i * 9, 10);
+      ctx.stroke();
+    }
   } else {
     ctx.beginPath();
     ctx.moveTo(0, -12); ctx.lineTo(10, 0); ctx.lineTo(4, 0); ctx.lineTo(4, 12); ctx.lineTo(-4, 12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 0);
@@ -864,6 +911,19 @@ function draw() {
       ctx.beginPath(); ctx.arc(30 + i * 16, 26, 4, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
+  }
+  // GDD v2.3 βήμα 3 — combo multiplier bar (χωρίς κείμενο: γέμισμα + χρώμα στο ×>1)
+  if (combo > 0) {
+    const cm = comboMult();
+    const bw = 140, fill = Math.min(1, combo / (PACING.streakStep * (PERK_FX.comboMax + 1)));
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    rr(20, 36, bw, 5, 2.5); ctx.fill();
+    if (fill > 0) {
+      ctx.fillStyle = cm > 1 ? '#ffd000' : 'rgba(255,208,0,0.55)';
+      if (cm > 1) { ctx.shadowColor = '#ffd000'; ctx.shadowBlur = 8 + 6 * Math.sin(elapsed * 12); }
+      rr(20, 36, Math.max(6, bw * fill), 5, 2.5); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
   }
 
   // enemies
@@ -1248,6 +1308,39 @@ function draw() {
     ctx.fillStyle = '#00d2ff'; ctx.font = 'bold 18px system-ui, sans-serif';
     ctx.fillText('BASE', bb.x + bb.w / 2, bb.y + 29);
     ctx.restore();
+  }
+
+  // GDD v2.3 βήμα 2 — perk choice overlay (μετά από κάθε stage, 3 κάρτες με εικονίδιο+περιγραφή)
+  if (state === 'play' && phase === 'perks' && perkChoices) {
+    ctx.fillStyle = 'rgba(4,6,13,0.78)';
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < perkChoices.length; i++) {
+      const p = perkChoices[i];
+      const c = PERK_UI.cards[i];
+      const pulse = 1 + 0.02 * Math.sin(elapsed * 3 + i);
+      ctx.save();
+      ctx.translate(c.x + c.w / 2, c.y + c.h / 2); ctx.scale(pulse, pulse);
+      ctx.shadowColor = '#ffd000'; ctx.shadowBlur = 16;
+      rr(c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 16);
+      ctx.fillStyle = 'rgba(19,26,48,0.95)'; ctx.fill();
+      ctx.strokeStyle = '#ffd000'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.shadowBlur = 0;
+      drawUpgradeIcon(p.icon, 0, -28, '#ffd000');
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      // περιγραφή σε 2 γραμμές αν χρειάζεται
+      const words = p.desc.split(' ');
+      const mid = Math.ceil(words.length / 2);
+      ctx.fillText(words.slice(0, mid).join(' '), 0, 22);
+      ctx.fillText(words.slice(mid).join(' '), 0, 40);
+      const lvl = perkCount(p.id);
+      for (let k = 0; k < p.max; k++) {
+        ctx.beginPath(); ctx.arc(-14 + k * 14, 62, 4, 0, Math.PI * 2);
+        ctx.fillStyle = k < lvl ? '#ffd000' : 'rgba(255,255,255,0.15)'; ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // v2.9 — pause overlay (user-initiated, πάνω από όλα)

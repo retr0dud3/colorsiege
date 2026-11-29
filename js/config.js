@@ -220,6 +220,41 @@ const FEEL = {
   comboScale: [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24]
 };
 
+// ---------- Perks (GDD v2.3 βήμα 2) — balancing numbers ----------
+const PERK_FX = {
+  dmgStep: 0.25,     // +25% damage ανά level 'dmg'
+  cdStep: 0.20,      // -20% fire cooldown ανά 'rapid'
+  ammo: 2,           // +2 ammo ανά 'ammo'
+  coinStep: 0.50,    // +50% coins ανά 'rich'
+  projStep: 0.40,    // +40% projectile speed ανά 'haste'
+  wallRed: 3,        // -3 wall damage ανά 'guard' (min 1)
+  heal: 30,          // άμεσο heal
+  surgeEvery: 12,    // SURGE every 12s με 'surge'
+  comboWin: 0.5,     // +0.5s combo window ανά 'focus'
+  ultiStep: 0.30,    // +30% ulti charge ανά 'ulti'
+  slotMax: 7,        // μέγιστο slots με perk
+  // βήμα 3 — combo multiplier
+  comboStep: 0.5, comboMax: 3   // ×1, ×1.5, ×2, ×2.5, ×3 (max)
+};
+// Ορισμοί perks (εικονίδια + περιγραφή για το interstitial — επιτρέπεται εκτός run gameplay)
+const PERKS = [
+  { id: 'dmg',   icon: 'bolt',  max: 3, desc: '+25% DAMAGE' },
+  { id: 'ulti',  icon: 'core',  max: 3, desc: 'ULTI +30% CHARGE' },
+  { id: 'slot',  icon: 'plus',  max: 2, desc: '+1 WALL SLOT' },
+  { id: 'heal',  icon: 'cross', max: 3, desc: '+30 HP NOW' },
+  { id: 'rapid', icon: 'rush',  max: 3, desc: 'FIRE -20% COOLDOWN' },
+  { id: 'ammo',  icon: 'mag',   max: 3, desc: '+2 AMMO' },
+  { id: 'rich',  icon: 'coin',  max: 3, desc: '+50% COINS' },
+  { id: 'haste', icon: 'wave',  max: 2, desc: 'SHOTS +40% SPEED' },
+  { id: 'guard', icon: 'wall',  max: 3, desc: '-3 WALL DAMAGE' },
+  { id: 'vamp',  icon: 'heart', max: 2, desc: 'KILLS HEAL +1 HP' },
+  { id: 'surge', icon: 'storm', max: 2, desc: 'SURGE EVERY 12s' },
+  { id: 'focus', icon: 'eye',   max: 2, desc: 'COMBO +0.5s WINDOW' }
+];
+
+// ---------- Ads flag (GDD v2.3 βήμα 10 — προαιρετικό, default OFF) ----------
+const ADS_ENABLED = false;
+
 // ---------- Achievements (auto-unlock, +25 coins each) ----------
 const ACHIEVEMENTS = [
   { id: 'k1',   name: 'FIRST BLOOD',   stat: 'kills',  n: 1   },

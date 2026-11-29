@@ -24,8 +24,8 @@ function pickType() {
   return 'normal';
 }
 function spawnTick(dt) {
-  // regular spawns pause during boss phase, but pending spawns (boss minions) always process
-  if (phase !== 'boss') {
+  // regular spawns μόνο στο fight phase (boss & perks phases pause them; pending/minions always process)
+  if (phase === 'fight') {
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
       const d = difficulty();
@@ -128,7 +128,7 @@ function projectileTick(dt) {
       const tgt = p.target;
       if (tgt.type === 'boss') {
         if (tgt.shieldColor === p.color) {
-          tgt.hp--; tgt.shieldHits++;
+          tgt.hp -= perkDmg(); tgt.shieldHits++;
           burst(tgt.x, tgt.y, p.color, 10, 260);
           floater(tgt.x, tgt.y - tgt.r - 10, '1', PALETTE[tgt.shieldColor], 14);   // v2.1 damage number
           sBossHit();
@@ -140,7 +140,8 @@ function projectileTick(dt) {
           sBlock();
         }
       } else {
-        tgt.hp--;
+        const dmg = perkDmg() * (p.kind === 'sniper' ? 2 : p.kind === 'rainbow' ? 0.6 : 1);
+        tgt.hp -= dmg;
         burst(tgt.x, tgt.y, p.color, 6, 160);
         floater(tgt.x + rand(-6, 6), tgt.y - tgt.r - 6, '1', 'rgba(255,255,255,0.9)', 12);   // v2.1 damage number
         sHit(tgt.color);   // v2.3 — ήχος ανά χρώμα
@@ -198,13 +199,14 @@ function enemyTick(dt) {
       }
       sDie(e.color);   // v2.3 — ήχος ανά χρώμα
       shakeMag = Math.min(20, shakeMag + 3);
-      combo++; comboT = PACING.comboWindow;   // game.js — combo chain
+      combo++; comboT = perkComboWin();   // game.js — combo chain (GDD v2.3 — perk focus επεκτείνει το window)
       const bonus = Math.floor(combo / 4);
       addUlti(ULTI.perKill + bonus);   // game.js — ulti charge on kill
       // v2.1 — elite kill pays x3, floaters για coins/combo, streak flash
       const eliteMul = e.elite ? 3 : 1;
       const coinGain = ((e.type === 'tank' || e.type === 'shifter' || e.type === 'splitter' || e.type === 'bomber' ? 2 : 1) + bonus) * eliteMul;
-      addCoins(coinGain);   // save.js
+      addCoins(coinGain * comboMult() * perkCoinMult());   // GDD v2.3 — combo multiplier + perk rich
+      if (perkVamp() > 0 && wallHP > 0) wallHP = Math.min(META.wallHPMax, wallHP + perkVamp());   // perk vamp
       floater(e.x, e.y, '+' + coinGain, '#ffd000', 15);
       if (combo >= 4) floater(e.x, e.y - 22, 'x' + (1 + bonus), '#ffd000', 19);
       if (combo > 0 && combo % PACING.streakStep === 0) { streakFlash = 0.6; shakeMag = Math.min(24, shakeMag + 4); sMerge(); sCombo(combo, e.color); }   // v2.3 — combo melody ανιούσα
@@ -238,7 +240,8 @@ function enemyTick(dt) {
       // hit the wall (bomber explodes for double damage)
       enemies.splice(i, 1);
       const isBomber = e.type === 'bomber';
-      wallHP -= isBomber ? TYPES.bomber.wallDamage : PACING.wallDamage;
+      combo = 0; comboT = 0;   // GDD v2.3 βήμα 3 — wall hit μηδενίζει το combo
+      wallHP -= Math.max(1, (isBomber ? TYPES.bomber.wallDamage : PACING.wallDamage) - perkWallRed());   // perk guard
       burst(e.x, WALL_Y - 6, '#ffffff', isBomber ? 24 : 12, isBomber ? 380 : 220);
       burst(e.x, WALL_Y - 6, e.color, isBomber ? 26 : 14, isBomber ? 400 : 260);
       sWall(e.color);   // v2.3 — ήχος ανά χρώμα
@@ -278,6 +281,7 @@ function superBombBoom(m) {
   burst(m.mx, m.my, '#ffffff', 26, 420);
   burst(m.mx, m.my, m.color, 34, 380);
   addUlti(ULTI.perSuper + killed * ULTI.perKill);
+  addCoins(killed * 2 * comboMult() * perkCoinMult());   // GDD v2.3 — super bomb kills δίνουν coins με multipliers
 }
 
 // ---------- Particles ----------

@@ -80,7 +80,7 @@ function deploy(col, row) {
 }
 function landFlyer(f) {
   slots[f.slot] = {
-    color: f.color, ammo: META.ammo, maxAmmo: META.ammo,
+    color: f.color, ammo: META.ammo + perkAmmo(), maxAmmo: META.ammo + perkAmmo(),   // GDD v2.3 — perk ammo
     x: slotX(f.slot), y: SLOT_Y,
     fireCd: PACING.initialFireCd, leaving: 0
   };
@@ -119,9 +119,9 @@ function soldierFire(s, dt) {
     if (e.color === s.color && (!best || e.y > best.y)) best = e;
   }
   if (!best) { s.fireCd = PACING.fireWait; return; }
-  s.fireCd = PACING.fireCooldown;
+  s.fireCd = PACING.fireCooldown * perkCdMult();   // GDD v2.3 — perk rapid
   s.ammo--;
-  projectiles.push({ x: s.x, y: s.y - 18, target: best, color: s.color, speed: PACING.projectileSpeed });
+  projectiles.push({ x: s.x, y: s.y - 18, target: best, color: s.color, speed: PACING.projectileSpeed * perkProjMult(), kind: s.kind || 'normal' });   // GDD v2.3 — perk haste + soldier kind
   sShoot(s.color);   // v2.3 — ήχος ανά χρώμα
   if (s.ammo <= 0) s.leaving = PACING.leavingTime;
 }

@@ -19,6 +19,11 @@ function loadSave() {
   if (typeof SAVE.name !== 'string' || !SAVE.name) SAVE.name = 'PLAYER-' + Math.random().toString(16).slice(2, 6).toUpperCase();
   if (!Array.isArray(SAVE.lbCache)) SAVE.lbCache = [];
   if (!SAVE.lbBest) SAVE.lbBest = null;
+  // GDD v2.3 — settings (accessibility/analytics opt-out), streak, analytics buffer
+  if (!SAVE.settings) SAVE.settings = { shapes: true, reduceFX: false, analytics: true };
+  if (typeof SAVE.tutorialDone !== 'boolean') SAVE.tutorialDone = false;
+  if (!SAVE.streak) SAVE.streak = { last: null, count: 0 };
+  if (!Array.isArray(SAVE.analytics)) SAVE.analytics = [];
   if (!SAVE.upgrades) SAVE.upgrades = {};
   if (!SAVE.stats) SAVE.stats = { kills: 0, bosses: 0, ultis: 0 };
   if (!SAVE.ach) SAVE.ach = {};
@@ -99,6 +104,13 @@ function buyCosmetic(id) {
   return true;
 }
 
+// ---------- analytics events (GDD v2.3 — τοπικό ring buffer, opt-out από settings) ----------
+function track(ev, data) {
+  if (!SAVE.settings || SAVE.settings.analytics === false) return;
+  SAVE.analytics.push(Object.assign({ ev, t: Date.now() }, data || {}));
+  if (SAVE.analytics.length > 200) SAVE.analytics.shift();
+}
+
 // ---------- daily challenge leaderboard (local, top 10) ----------
 function todayKey() {
   const d = new Date();
@@ -106,6 +118,12 @@ function todayKey() {
 }
 function dailySubmit() {
   if (typeof challengeMode === 'undefined' || !challengeMode) return;   // game.js flag
+  // GDD v2.3 — daily streak
+  const k = todayKey();
+  const y = new Date(Date.now() - 86400000);
+  const yk = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+  if (SAVE.streak.last === yk) { SAVE.streak.count++; SAVE.streak.last = k; }
+  else if (SAVE.streak.last !== k) { SAVE.streak = { last: k, count: 1 }; }
   SAVE.dailyBoard.push({ key: todayKey(), stage, secs: Math.floor(timeAlive), coins: lastBanked });
   SAVE.dailyBoard.sort((a, b) => b.stage - a.stage || b.secs - a.secs || b.coins - a.coins);
   SAVE.dailyBoard = SAVE.dailyBoard.slice(0, 10);
