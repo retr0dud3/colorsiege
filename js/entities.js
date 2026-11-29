@@ -87,20 +87,41 @@ function surgeBurst() {
 
 // ---------- Boss ----------
 function spawnBoss() {
-  const alt = stage % 3 === 0;   // every 3rd stage: variant boss (tankier, faster shield shift, more minions)
+  const alt = stage % 3 === 0;   // every 3rd stage: tankier variant
+  const pattern = ['std', 'summoner', 'bruiser'][(stage - 1) % 3];   // GDD v2.3 βήμα 7 — 3 boss patterns
   let hp = STAGES.bossBaseHP + STAGES.bossHPPerStage * (stage - 1);
   if (alt) hp = Math.round(hp * 1.25);
-  const color = randColor();
+  // GDD v2.3 — 3 φάσεις, κάθε φάση ευάλωτη σε άλλο χρώμα
+  const vuln = COLOR_KEYS.slice();
+  for (let i = vuln.length - 1; i > 0; i--) { const j = (RNG() * (i + 1)) | 0; const t = vuln[i]; vuln[i] = vuln[j]; vuln[j] = t; }
   boss = {
     type: 'boss', x: W / 2, y: 110, r: TYPES.boss.r,
-    color, shieldColor: color,
+    color: vuln[0], shieldColor: vuln[0], vuln, phase: 0,   // GDD v2.3 phases
     hp, maxHp: hp, shieldHits: 0,
     shieldEvery: alt ? 4 : STAGES.bossShieldEvery,
-    minionEvery: alt ? 2.5 : STAGES.bossMinionEvery,
+    minionEvery: pattern === 'summoner' ? 3 : pattern === 'bruiser' ? 3.5 : (alt ? 2.5 : STAGES.bossMinionEvery),
+    minionN: pattern === 'bruiser' ? 2 : STAGES.bossMinions,
+    pattern,
     variant: alt ? 'alt' : 'std',
-    speed: 0, wobble: 0, sway: 0, minionT: alt ? 2.5 : STAGES.bossMinionEvery, colorT: 0
+    speed: 0, wobble: 0, sway: 0, minionT: 2, colorT: 0
   };
   enemies.push(boss);
+  track('boss_phase', { stage, phase: 0, pattern });   // GDD v2.3 — analytics
+}
+// GDD v2.3 — αλλαγή φάσης boss στα 2/3 και 1/3 του HP
+function bossPhaseCheck(e) {
+  const frac = e.hp / e.maxHp;
+  const np = frac <= 1 / 3 ? 2 : frac <= 2 / 3 ? 1 : 0;
+  if (np > e.phase) {
+    e.phase = np;
+    e.shieldColor = e.vuln[np];
+    e.color = e.shieldColor;
+    burst(e.x, e.y, PALETTE[e.color], 24, 320);
+    flashA = 0.35; flashColor = PALETTE[e.color];
+    shakeMag = Math.min(24, shakeMag + 8);
+    slowmo(); sWarning();   // v2.3 juice + alarm
+    track('boss_phase', { stage, phase: np });
+  }
 }
 function bossTick(e, dt) {
   e.sway += dt;
@@ -109,18 +130,13 @@ function bossTick(e, dt) {
   e.minionT -= dt;
   if (e.minionT <= 0) {
     e.minionT = e.minionEvery || STAGES.bossMinionEvery;
-    for (let k = 0; k < STAGES.bossMinions; k++) {
-      spawnEnemy(randColor(), e.x + rand(-60, 60), 0.2 + k * 0.2, Math.random() < 0.5 ? 'normal' : 'sprinter');
+    const n = e.minionN || STAGES.bossMinions;
+    for (let k = 0; k < n; k++) {
+      const t = e.pattern === 'bruiser' ? (k % 2 ? 'sprinter' : 'normal') : (Math.random() < 0.5 ? 'normal' : 'sprinter');
+      spawnEnemy(randColor(), e.x + rand(-60, 60), 0.2 + k * 0.2, t);
     }
   }
 }
-function bossShieldShift(e) {
-  let nc; do { nc = randColor(); } while (nc === e.shieldColor);
-  e.shieldColor = nc; e.color = nc;
-  burst(e.x, e.y, PALETTE[nc], 16, 300);
-  sMerge();
-}
-
 // ---------- Projectiles ----------
 function projectileTick(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -131,14 +147,14 @@ function projectileTick(dt) {
     if (dist < PACING.hitDist + p.target.r * 0.5) {
       const tgt = p.target;
       if (tgt.type === 'boss') {
-        if (tgt.shieldColor === p.color) {
-          tgt.hp -= perkDmg(); tgt.shieldHits++;
+        if (tgt.shieldColor === p.color) {   // GDD v2.3 — ευάλωτο μόνο στο χρώμα της τρέχουσας φάσης
+          tgt.hp -= perkDmg();
           burst(tgt.x, tgt.y, p.color, 10, 260);
-          floater(tgt.x, tgt.y - tgt.r - 10, '1', PALETTE[tgt.shieldColor], 14);   // v2.1 damage number
+          floater(tgt.x, tgt.y - tgt.r - 10, '1', PALETTE[tgt.shieldColor], 14);
           sBossHit();
-          hitstop();   // v2.3 — hit-stop σε χτύπημα boss
+          hitstop();
           shakeMag = Math.min(20, shakeMag + 3);
-          if (tgt.shieldHits >= (tgt.shieldEvery || STAGES.bossShieldEvery)) { tgt.shieldHits = 0; if (boss.hp > 0) bossShieldShift(tgt); }
+          if (boss && boss.hp > 0) bossPhaseCheck(tgt);
         } else {
           burst(tgt.x, tgt.y, '#aaaaaa', 4, 120);   // blocked by shield
           sBlock();
@@ -311,10 +327,9 @@ function superBombBoom(m) {
       killed++;
     }
   }
-  if (boss && boss.hp > 0 && boss.color === m.color) {   // super bomb damages matching shield
+  if (boss && boss.hp > 0 && boss.color === m.color) {   // GDD v2.3 — super bomb στην ευάλωτη φάση
     boss.hp -= STAGES.bossShieldEvery;
-    boss.shieldHits = 0;
-    bossShieldShift(boss);
+    bossPhaseCheck(boss);
     burst(boss.x, boss.y, PALETTE[boss.color], 20, 340);
     sBossHit();
   }
@@ -495,6 +510,12 @@ function drawEnemy(e) {
     ctx.beginPath(); ctx.arc(0, 0, e.r + 9, 0, Math.PI * 2);
     ctx.strokeStyle = col; ctx.lineWidth = 6;
     ctx.shadowColor = col; ctx.shadowBlur = 18; ctx.stroke(); ctx.shadowBlur = 0;
+    // GDD v2.3 — phase pips (3 τελείες, γεμάτες όσες φάσεις έμειναν/έγιναν)
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.arc(-12 + i * 12, -e.r - 20, 4, 0, Math.PI * 2);
+      ctx.fillStyle = i <= e.phase ? '#ffffff' : 'rgba(255,255,255,0.25)';
+      ctx.fill();
+    }
     if (e.variant === 'alt') {   // variant boss: extra white ring
       ctx.beginPath(); ctx.arc(0, 0, e.r + 16, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 3; ctx.stroke();
