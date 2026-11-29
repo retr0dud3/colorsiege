@@ -19,6 +19,8 @@ let combo = 0, comboT = 0;    // kill combo chain
 let surge = 0, surgeT = 0;    // SURGE rhythm event
 // v2.1 — stage modifiers / streak FX
 let stageMod = null, modCoinMult = 1, streakFlash = 0;
+// GDD v2.3 βήμα 1 — game feel: slow-mo & hit-stop
+let slowmoT = 0, hitStopT = 0;
 
 // v2.0: stages / boss / ulti / themes
 let stage, phase;             // phase: 'fight' | 'warning' | 'boss'
@@ -54,6 +56,7 @@ function reset() {
   stageMod = pickMod(stage); modCoinMult = (stageMod && stageMod.id === 'golden') ? stageMod.coinMul : 1; streakFlash = 0;   // v2.6 — mild modifier ήδη από stage 1
   lbSubmitted = false;                                  // v2.2 — ένα leaderboard submit ανά run
   paused = false;                                       // v2.9
+  slowmoT = 0; hitStopT = 0;                            // v2.3 feel
   themeIdx = (RNG() * THEMES.length) | 0; themeFrom = themeIdx; themeBlend = 1;   // v2.6 — τυχαίο theme κάθε run (seeded στο daily)
   setSong(themeIdx);
   startMusic();
@@ -140,7 +143,7 @@ function handleTap(p) {
     const r = Math.floor((p.y - GRID.y0) / GRID.cell);
     if (c < 0 || c >= GRID.cols || r < 0 || r >= GRID.rows) return;
     if (!grid[c][r]) return;
-    if (isFree(c, r)) { sTap(); if (stage === 1 && SAVE && !SAVE.seenIntro) { SAVE.seenIntro = true; persistSave(); } deploy(c, r); }
+    if (isFree(c, r)) { sTap(grid[c][r].color); if (stage === 1 && SAVE && !SAVE.seenIntro) { SAVE.seenIntro = true; persistSave(); } deploy(c, r); }
     else { cellShake[c][r] = 0.35; sError(); }
   }
 }
@@ -156,6 +159,8 @@ window.addEventListener('keydown', e => {
 });
 
 // ---------- Update ----------
+function slowmo() { slowmoT = FEEL.slowmoDur; }     // GDD v2.3 — slow-mo (Super Bomb / boss death)
+function hitstop() { hitStopT = FEEL.hitStop; }     // GDD v2.3 — hit-stop 50ms σε δυνατά χτυπήματα
 function update(dt) {
   elapsed += dt;   // advances in menus too (for UI pulses)
   if (state !== 'play') {
@@ -166,6 +171,10 @@ function update(dt) {
     }
     return;
   }
+  // v2.3 — hit-stop: πάγωμα του κόσμου για λίγα ms (το elapsed συνεχίζει → τα UI pulses ζουν)
+  if (hitStopT > 0) { hitStopT -= dt; return; }
+  // v2.3 — slow-mo: ο κόσμος τρέχει στο FEEL.slowmoScale όσο κρατάει
+  if (slowmoT > 0) { slowmoT -= dt; dt *= FEEL.slowmoScale; }
   timeAlive += dt;
 
   // stage-clear banner timer

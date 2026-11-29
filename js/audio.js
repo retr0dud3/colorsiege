@@ -68,12 +68,21 @@ function noiseHit(dur, vol, cutoff, delay) {
 }
 
 // ---------- SFX ----------
-const sTap    = () => tone(520, 940, 0.08, 'square', 0.12);
-const sDeploy = () => { tone(280, 760, 0.18, 'sawtooth', 0.10); tone(600, 1300, 0.14, 'sine', 0.08, 0.03); };
-const sShoot  = () => tone(880 + Math.random() * 240, 280, 0.09, 'triangle', 0.10);
-const sHit    = () => noiseHit(0.07, 0.18, 2600);
-const sDie    = () => { noiseHit(0.22, 0.26, 900); tone(220, 55, 0.24, 'sine', 0.18); };
-const sWall   = () => { tone(130, 45, 0.32, 'sawtooth', 0.30); noiseHit(0.22, 0.26, 320); };
+// v2.3 — ήχος ανά χρώμα: κάθε χρώμα = νότα κλίμακας (FEEL.colorNotes)
+function noteFor(color) { return (FEEL.colorNotes && FEEL.colorNotes[color]) || 261.63; }
+function semi(base, n) { return base * Math.pow(2, n / 12); }
+const sTap    = (color) => { const n = noteFor(color); tone(n * 2, n * 4, 0.08, 'square', 0.12); };
+const sDeploy = (color) => { const n = noteFor(color); tone(n, n * 2.7, 0.18, 'sawtooth', 0.10); tone(n * 2.3, n * 5, 0.14, 'sine', 0.08, 0.03); };
+const sShoot  = (color) => { const n = noteFor(color); tone(n * 4 + Math.random() * 60, n, 0.09, 'triangle', 0.10); };
+const sHit    = (color) => { const n = noteFor(color); noiseHit(0.07, 0.18, 2600); tone(n * 2, n, 0.06, 'square', 0.07); };
+const sDie    = (color) => { const n = noteFor(color); noiseHit(0.22, 0.26, 900); tone(n, n / 4, 0.24, 'sine', 0.18); };
+const sWall   = (color) => { const n = noteFor(color); tone(n / 2, n / 8, 0.32, 'sawtooth', 0.30); noiseHit(0.22, 0.26, 320); };
+// v2.3 — combo melody: ανιούσα κλίμακα πάνω από τη νότα του χρώματος όσο ανεβαίνει το combo
+const sCombo  = (n, color) => {
+  const base = noteFor(color);
+  const steps = Math.min(FEEL.comboScale.length, Math.max(2, Math.floor(n / 2)));
+  for (let i = 0; i < steps; i++) tone(semi(base, FEEL.comboScale[i]), semi(base, FEEL.comboScale[i]) * 1.5, 0.16, 'triangle', 0.09, i * 0.05);
+};
 const sError  = () => { tone(170, 120, 0.11, 'square', 0.18); tone(120, 85, 0.15, 'square', 0.18, 0.12); };
 const sSuper  = () => { noiseHit(0.85, 0.5, 520); tone(85, 28, 0.85, 'sine', 0.42); tone(1300, 90, 0.5, 'sawtooth', 0.14, 0.06); tone(1900, 300, 0.4, 'square', 0.08, 0.1); };
 const sAlarm  = () => tone(720, 480, 0.12, 'square', 0.11);

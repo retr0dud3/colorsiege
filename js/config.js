@@ -209,6 +209,17 @@ const LEADERBOARD = {
   enabled: FIREBASE_CONFIG.apiKey !== 'PASTE_API_KEY'
 };
 
+// ---------- Game feel (GDD v2.3 βήμα 1) ----------
+const FEEL = {
+  slowmoDur: 0.3,          // slow-mo διάρκεια σε Super Bomb / boss death (s, πραγματικός χρόνος)
+  slowmoScale: 0.25,       // κλίμακα χρόνου κατά το slow-mo
+  hitStop: 0.05,           // hit-stop 50ms σε δυνατά χτυπήματα
+  // νότα ανά χρώμα (A minor): red=A3, blue=C4, yellow=E4
+  colorNotes: { red: 220.00, blue: 261.63, yellow: 329.63 },
+  // combo melody: ημιτόνια πάνω από τη νότα του χρώματος (ανιούσα κλίμακα)
+  comboScale: [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24]
+};
+
 // ---------- Achievements (auto-unlock, +25 coins each) ----------
 const ACHIEVEMENTS = [
   { id: 'k1',   name: 'FIRST BLOOD',   stat: 'kills',  n: 1   },

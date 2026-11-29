@@ -76,7 +76,7 @@ function deploy(col, row) {
   const fromX = cellCX(col), fromY = cellCY(row);
   slots[si] = 'reserved';
   flyers.push({ color: s.color, sx: fromX, sy: fromY, slot: si, t: 0, dur: PACING.flyerDur });
-  sDeploy();
+  sDeploy(s.color);   // v2.3 — ήχος ανά χρώμα
 }
 function landFlyer(f) {
   slots[f.slot] = {
@@ -122,6 +122,6 @@ function soldierFire(s, dt) {
   s.fireCd = PACING.fireCooldown;
   s.ammo--;
   projectiles.push({ x: s.x, y: s.y - 18, target: best, color: s.color, speed: PACING.projectileSpeed });
-  sShoot();
+  sShoot(s.color);   // v2.3 — ήχος ανά χρώμα
   if (s.ammo <= 0) s.leaving = PACING.leavingTime;
 }

@@ -132,6 +132,7 @@ function projectileTick(dt) {
           burst(tgt.x, tgt.y, p.color, 10, 260);
           floater(tgt.x, tgt.y - tgt.r - 10, '1', PALETTE[tgt.shieldColor], 14);   // v2.1 damage number
           sBossHit();
+          hitstop();   // v2.3 — hit-stop σε χτύπημα boss
           shakeMag = Math.min(20, shakeMag + 3);
           if (tgt.shieldHits >= (tgt.shieldEvery || STAGES.bossShieldEvery)) { tgt.shieldHits = 0; if (boss.hp > 0) bossShieldShift(tgt); }
         } else {
@@ -142,7 +143,7 @@ function projectileTick(dt) {
         tgt.hp--;
         burst(tgt.x, tgt.y, p.color, 6, 160);
         floater(tgt.x + rand(-6, 6), tgt.y - tgt.r - 6, '1', 'rgba(255,255,255,0.9)', 12);   // v2.1 damage number
-        sHit();
+        sHit(tgt.color);   // v2.3 — ήχος ανά χρώμα
         shakeMag = Math.min(20, shakeMag + 1.5);
       }
       projectiles.splice(i, 1);
@@ -186,6 +187,7 @@ function enemyTick(dt) {
       burst(e.x, e.y, PALETTE[e.color] || '#ffffff', e.type === 'boss' ? 40 : 16, e.type === 'boss' ? 460 : 260);
       if (e.type === 'boss') {
         sSuper(); sStage();
+        slowmo(); hitstop();   // v2.3 — slow-mo + hit-stop στο boss death
         shakeMag = 26; flashA = 0.6; flashColor = PALETTE[e.color];
         burst(e.x, e.y, '#ffffff', 30, 420);
         boss = null;
@@ -194,7 +196,7 @@ function enemyTick(dt) {
         stageClear();          // game.js — heal, next stage, theme/music switch
         continue;
       }
-      sDie();
+      sDie(e.color);   // v2.3 — ήχος ανά χρώμα
       shakeMag = Math.min(20, shakeMag + 3);
       combo++; comboT = PACING.comboWindow;   // game.js — combo chain
       const bonus = Math.floor(combo / 4);
@@ -205,7 +207,7 @@ function enemyTick(dt) {
       addCoins(coinGain);   // save.js
       floater(e.x, e.y, '+' + coinGain, '#ffd000', 15);
       if (combo >= 4) floater(e.x, e.y - 22, 'x' + (1 + bonus), '#ffd000', 19);
-      if (combo > 0 && combo % PACING.streakStep === 0) { streakFlash = 0.6; shakeMag = Math.min(24, shakeMag + 4); sMerge(); }
+      if (combo > 0 && combo % PACING.streakStep === 0) { streakFlash = 0.6; shakeMag = Math.min(24, shakeMag + 4); sMerge(); sCombo(combo, e.color); }   // v2.3 — combo melody ανιούσα
       if (e.elite === 'enrage') {
         for (const o of enemies) if (o.hp > 0) o.rage = 1.3;
         burst(e.x, e.y, ELITES.enrage.color, 22, 320);
@@ -239,7 +241,8 @@ function enemyTick(dt) {
       wallHP -= isBomber ? TYPES.bomber.wallDamage : PACING.wallDamage;
       burst(e.x, WALL_Y - 6, '#ffffff', isBomber ? 24 : 12, isBomber ? 380 : 220);
       burst(e.x, WALL_Y - 6, e.color, isBomber ? 26 : 14, isBomber ? 400 : 260);
-      sWall();
+      sWall(e.color);   // v2.3 — ήχος ανά χρώμα
+      if (isBomber) hitstop();
       if (isBomber) { sSuper(); ring(e.x, WALL_Y - 6, '#ffd000'); }
       haptic(isBomber ? 90 : 45);
       shakeMag = Math.min(24, shakeMag + (isBomber ? 16 : 9));
@@ -253,6 +256,7 @@ function enemyTick(dt) {
 function superBombBoom(m) {
   flashA = 0.55; flashColor = PALETTE[m.color];
   shakeMag = 22;
+  slowmo(); hitstop();   // v2.3 — slow-mo + hit-stop στη Super Bomb
   ring(m.mx, m.my, PALETTE[m.color]);
   sSuper();
   haptic(60);
