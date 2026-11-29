@@ -112,6 +112,8 @@ function track(ev, data) {
 }
 
 // ---------- daily challenge leaderboard (local, top 10) ----------
+function weekNum(d) { d = d || new Date(); const onejan = new Date(d.getFullYear(), 0, 1); return Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7); }
+function weekStartMs() { const d = new Date(); const dow = (d.getDay() + 6) % 7; const mon = new Date(d); mon.setDate(d.getDate() - dow); mon.setHours(0, 0, 0, 0); return mon.getTime(); }   // GDD v2.3 — αρχή εβδομάδας (Δευτέρα)
 function todayKey() {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');

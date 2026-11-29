@@ -32,7 +32,7 @@ function spawnTick(dt) {
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
       const d = difficulty();
-      const im = (stageMod && stageMod.intervalMul) ? stageMod.intervalMul : 1;   // v2.1 SWARM modifier
+      const sw = modOf('swarm'); const im = sw ? sw.intervalMul : 1;   // v2.1/v2.3 SWARM modifier (stage ή weekly)
       spawnTimer = d.interval * im * (surge > 0 ? 0.5 : 1) * rand(PACING.intervalJitter[0], PACING.intervalJitter[1]);
       if (Math.random() < d.groupChance) {
         // tight group of same color — bait for a Super Bomb (normals)
@@ -57,10 +57,10 @@ function spawnTick(dt) {
     if (p.delay <= 0) {
       const T = TYPES[p.type] || TYPES.normal;
       // v2.1 — ARMORED modifier (+1 HP), RUSH modifier (+speed), elite (x2 HP, bigger)
-      let hp = T.hp + ((stageMod && stageMod.id === 'armored' && p.type !== 'boss') ? 1 : 0);
+      let hp = T.hp + ((modOf('armored') && p.type !== 'boss') ? 1 : 0);   // ARMORED (stage ή weekly)
       let r = T.r;
       if (p.elite) { hp = Math.round(hp * 2); r = T.r + 4; }
-      const rushMul = (stageMod && stageMod.id === 'rush') ? stageMod.speedMul : 1;
+      const ru = modOf('rush'); const rushMul = ru ? ru.speedMul : 1;   // RUSH (stage ή weekly)
       enemies.push({
         x: p.x, y: PACING.enemySpawnY, r,
         color: p.color, hp, maxHp: hp,

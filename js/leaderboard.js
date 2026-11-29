@@ -5,7 +5,7 @@
    Αν λείπει το FIREBASE_CONFIG ή το firebase SDK, πέφτει σε local cache.
    ============================================================ */
 
-let LB = { entries: [], rank: 0, loadedAt: 0, enabled: false, db: null, error: null };
+let LB = { entries: [], rank: 0, loadedAt: 0, enabled: false, db: null, error: null, filter: 'all' };   // GDD v2.3 — filter: all|daily|week
 let lbSubmitted = false;   // ένα submit ανά run
 
 function lbInit() {
@@ -31,7 +31,8 @@ function lbSubmit(stage, secs) {
     stage, secs,
     score: lbScore(stage, secs),
     ts: Date.now(),
-    mode: (typeof challengeMode !== 'undefined' && challengeMode) ? 'daily' : 'run'
+    mode: (typeof challengeMode !== 'undefined' && challengeMode) ? 'daily' : 'run',
+    seed: (typeof challengeMode !== 'undefined' && challengeMode) ? dateSeed() : 0   // GDD v2.3 — seed για replay/anti-cheat
   };
   try { LB.db.push(entry); } catch (e) {}
   // prune: κράτα μόνο τις top maxStored
@@ -44,6 +45,13 @@ function lbSubmit(stage, secs) {
     });
   } catch (e) {}
   lbRefresh();
+}
+
+// GDD v2.3 — φιλτράρισμα leaderboard: all | daily | week (client-side πάνω στα fetched entries)
+function lbFiltered() {
+  if (LB.filter === 'daily') return LB.entries.filter(e => e.mode === 'daily');
+  if (LB.filter === 'week') { const ws = weekStartMs(); return LB.entries.filter(e => (e.ts || 0) >= ws); }
+  return LB.entries;
 }
 
 // φόρτωση top-N + προσωπικού rank

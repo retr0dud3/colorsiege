@@ -19,6 +19,14 @@ let combo = 0, comboT = 0;    // kill combo chain
 let surge = 0, surgeT = 0;    // SURGE rhythm event
 // v2.1 — stage modifiers / streak FX
 let stageMod = null, modCoinMult = 1, streakFlash = 0;
+let weekMod = null;   // GDD v2.3 βήμα 6 — weekly modifier (seeded με τον αριθμό εβδομάδας)
+// ενεργό modifier με id (week + stage): weekMod κερδίζει
+let lbShareMsg = 0;   // GDD v2.3 — "copied!" toast στο share
+function modOf(id) {
+  if (weekMod && weekMod.id === id) return weekMod;
+  if (stageMod && stageMod.id === id) return stageMod;
+  return null;
+}
 // GDD v2.3 βήμα 1 — game feel: slow-mo & hit-stop
 let slowmoT = 0, hitStopT = 0;
 
@@ -53,7 +61,9 @@ function reset() {
   ultiCharge = 0; ultiCd = 0; shockwave = null; boss = null;
   combo = 0; comboT = 0; surge = 0;
   surgeT = rand(PACING.surgeFirstMin, PACING.surgeFirstMax);   // v2.6 — το πρώτο SURGE σε τυχαίο χρόνο
-  stageMod = pickMod(stage); modCoinMult = (stageMod && stageMod.id === 'golden') ? stageMod.coinMul : 1; streakFlash = 0;   // v2.6 — mild modifier ήδη από stage 1
+  stageMod = pickMod(stage); streakFlash = 0;   // v2.6 — mild modifier ήδη από stage 1
+  weekMod = MODIFIERS[weekNum() % MODIFIERS.length];   // GDD v2.3 — εβδομαδιαίο modifier (ίδιο για όλους τη βδομάδα)
+  { const g = modOf('golden'); modCoinMult = g ? g.coinMul : 1; }
   runPerks = {}; perkChoices = null;                    // GDD v2.3 — perks (run-scoped)
   lbSubmitted = false;                                  // v2.2 — ένα leaderboard submit ανά run
   paused = false;                                       // v2.9
@@ -83,7 +93,7 @@ function stageClear() {
   themeBlend = 0;
   setSong(themeIdx);                       // new music loop for the new stage
   stageMod = pickMod(stage);                                               // v2.1 modifier
-  modCoinMult = (stageMod && stageMod.id === 'golden') ? stageMod.coinMul : 1;
+  { const g = modOf('golden'); modCoinMult = g ? g.coinMul : 1; }          // GDD v2.3 — weekMod μπορεί να είναι golden
   wallHP = Math.min(META.wallHPMax, wallHP + STAGES.healOnClear + META.repair);   // +25 HP repair (+repair kit)
   addCoins(25 * stage);   // boss bounty
   banner = { t: 0, text: 'STAGE ' + stage };
@@ -121,6 +131,7 @@ function handleTap(p) {
   if (state === 'base') { handleBaseTap(p); return; }
   if (state === 'over') {
     if (inRect(p, BASE_UI.overBase)) { state = 'base'; return; }
+    if (inRect(p, BASE_UI.shareBtn)) { shareResult(); return; }
     reset(); return;
   }
   if (Math.hypot(p.x - MUTE.x, p.y - MUTE.y) < 24) { setMuted(!muted); return; }
@@ -183,6 +194,7 @@ function hitstop() { hitStopT = FEEL.hitStop; }     // GDD v2.3 — hit-stop 50m
 function update(dt) {
   elapsed += dt;   // advances in menus too (for UI pulses)
   if (state !== 'play') {
+    if (lbShareMsg > 0) lbShareMsg -= dt;   // GDD v2.3 — share toast decay
     // v2.4 — auto-refresh του leaderboard όσο είμαστε στο BASE
     if (state === 'base') {
       lbTimer -= dt;
@@ -464,6 +476,12 @@ const BASE_UI = {
   overBase: { x: W - 128, y: 36, w: 108, h: 46 },
   shareBtn: { x: W - 128, y: 96, w: 108, h: 46 }   // GDD v2.3 — share result στο game over
 };
+// GDD v2.3 — leaderboard filter tabs (rank panel header)
+const LB_TABS = [
+  { id: 'all',   label: 'ALL',   x: 96,  y: 216, w: 82, h: 30 },
+  { id: 'daily', label: 'DAILY', x: 186, y: 216, w: 82, h: 30 },
+  { id: 'week',  label: 'WEEK',  x: 276, y: 216, w: 82, h: 30 }
+];
 // GDD v2.3 — 3 perk cards στο interstitial
 const PERK_UI = {
   cards: [0, 1, 2].map(i => ({ x: 40 + i * 160, y: H / 2 - 100, w: 140, h: 190 }))
@@ -471,6 +489,25 @@ const PERK_UI = {
 function inRect(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
 function inCircle(p, c) { return Math.hypot(p.x - c.x, p.y - c.y) <= c.r; }
 // v2.9 — έξοδος από run zurück στο BASE (τα coins του run γίνονται bank, χωρίς game-over/leaderboard submit)
+// GDD v2.3 βήμα 5 — share result (Wordle-style emoji grid, Web Share API + clipboard fallback)
+function shareResult() {
+  const em = { red: '🟥', blue: '🟦', yellow: '🟨' };
+  const cols = COLOR_KEYS;
+  let seedN = ((stage * 2654435761) + Math.floor(timeAlive) * 97 + (SAVE.streak ? SAVE.streak.count : 0) * 131) >>> 0;
+  let gridStr = '';
+  const rows = Math.min(Math.max(stage, 1), 8);
+  for (let r = 0; r < rows; r++) {
+    let row = '';
+    for (let c = 0; c < 5; c++) { seedN = (seedN * 1103515245 + 12345) >>> 0; row += em[cols[seedN % 3]]; }
+    gridStr += row + '\n';
+  }
+  const text = 'ColorSiege 🎮 Stage ' + stage + ' · ' + Math.floor(timeAlive) + 's · +' + lastBanked + ' coins\n' + gridStr + 'Play: ' + location.href;
+  const done = () => { lbShareMsg = 2; };
+  if (navigator.share) navigator.share({ title: 'ColorSiege', text }).then(done).catch(() => {});
+  else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => {});
+  else done();
+}
+
 function quitToBase() {
   paused = false;
   try { bankRun(); } catch (e) {}
@@ -493,9 +530,12 @@ function handleBaseTap(p) {
     haptic(20);
     return;
   }
-  if (baseTab === 'rank' && p.y >= 200 && p.y <= 780 && p.x >= 30 && p.x <= W - 30) {   // tap στο panel = refresh
-    lbRefresh();
-    return;
+  if (baseTab === 'rank') {
+    // GDD v2.3 — filter tabs ALL / DAILY / WEEK
+    for (let i = 0; i < LB_TABS.length; i++) {
+      if (inRect(p, LB_TABS[i])) { LB.filter = LB_TABS[i].id; lbRefresh(); return; }
+    }
+    if (p.y >= 200 && p.y <= 780 && p.x >= 30 && p.x <= W - 30) { lbRefresh(); return; }
   }
   for (const row of BASE_UI.rows) {
     if (inRect(p, row)) { if (buyUpgrade(row.id)) haptic(30); else sError(); return; }
@@ -578,8 +618,18 @@ function drawRankPanel(bc) {
   // callsign label (το input είναι DOM element ακριβώς πάνω από το panel)
   ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 11px system-ui, sans-serif';
   ctx.fillText('CALLSIGN ↑ — tap panel to refresh', px + pw / 2, py + 50);
-  const rows = LB.entries.length ? LB.entries.slice(0, 8)
-    : todayBoard().slice(0, 8).map(e => ({ name: 'YOU', stage: e.stage, secs: e.secs }));
+  // GDD v2.3 — filter tabs
+  for (const t of LB_TABS) {
+    const on = LB.filter === t.id;
+    rr(t.x, t.y, t.w, t.h, 8);
+    ctx.fillStyle = on ? 'rgba(0,210,255,0.25)' : 'rgba(255,255,255,0.05)'; ctx.fill();
+    ctx.strokeStyle = on ? '#00d2ff' : 'rgba(140,180,255,0.3)'; ctx.lineWidth = on ? 2 : 1.5; ctx.stroke();
+    ctx.fillStyle = on ? '#00d2ff' : 'rgba(255,255,255,0.55)';
+    ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(t.label, t.x + t.w / 2, t.y + 20);
+  }
+  const rows = lbFiltered().length ? lbFiltered().slice(0, 8)
+    : (LB.filter === 'all' ? todayBoard().slice(0, 8).map(e => ({ name: 'YOU', stage: e.stage, secs: e.secs })) : []);
   if (!rows.length) {
     ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 14px system-ui, sans-serif';
     ctx.fillText(LB.enabled ? 'no scores yet — be the first!' : 'no runs yet — go play!', px + pw / 2, py + 92);
@@ -750,6 +800,44 @@ function drawBase() {
     ctx.fillStyle = done ? '#ffd000' : 'rgba(255,255,255,0.12)';
     ctx.fill();
     if (done) { ctx.fillStyle = '#0a0e1a'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✓', x, BASE_UI.achY + 4); }
+  }
+
+  // GDD v2.3 βήμα 5 — daily streak flame (κάτω αριστερά)
+  if (SAVE.streak && SAVE.streak.count > 0) {
+    const fx = 52, fy = 850;
+    ctx.save();
+    ctx.shadowColor = '#ff9a3c'; ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ff9a3c';
+    ctx.beginPath();
+    ctx.moveTo(fx, fy - 16);
+    ctx.bezierCurveTo(fx + 12, fy - 2, fx + 10, fy + 12, fx, fy + 14);
+    ctx.bezierCurveTo(fx - 10, fy + 12, fx - 12, fy - 2, fx, fy - 16);
+    ctx.fill();
+    ctx.fillStyle = '#ffd000';
+    ctx.beginPath();
+    ctx.moveTo(fx, fy - 6);
+    ctx.bezierCurveTo(fx + 6, fy + 2, fx + 5, fy + 10, fx, fy + 11);
+    ctx.bezierCurveTo(fx - 5, fy + 10, fx - 6, fy + 2, fx, fy - 6);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#ffd000'; ctx.font = 'bold 18px system-ui, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('x' + SAVE.streak.count, fx + 16, fy + 6);
+  }
+  // GDD v2.3 βήμα 6 — weekly modifier chip (ίδιο για όλους όλη τη βδομάδα)
+  if (weekMod) {
+    const cxm = 128, cym = 850;
+    ctx.save();
+    rr(cxm - 24, cym - 18, 48, 36, 9);
+    ctx.fillStyle = 'rgba(10,16,32,0.7)'; ctx.fill();
+    ctx.strokeStyle = weekMod.tint; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = weekMod.tint; ctx.fillStyle = weekMod.tint; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    const id = weekMod.id;
+    if (id === 'rush') { for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.moveTo(cxm - 14 + i * 10, cym - 8); ctx.lineTo(cxm - 8 + i * 10, cym); ctx.lineTo(cxm - 14 + i * 10, cym + 8); ctx.stroke(); } }
+    else if (id === 'swarm') { for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.arc(cxm + i * 10, cym, 3.6, 0, Math.PI * 2); ctx.fill(); } }
+    else if (id === 'armored') { ctx.beginPath(); ctx.moveTo(cxm, cym - 10); ctx.lineTo(cxm + 9, cym - 4); ctx.lineTo(cxm + 9, cym + 4); ctx.lineTo(cxm, cym + 10); ctx.lineTo(cxm - 9, cym + 4); ctx.lineTo(cxm - 9, cym - 4); ctx.closePath(); ctx.stroke(); }
+    else if (id === 'golden') { ctx.beginPath(); ctx.arc(cxm, cym, 8, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(cxm, cym, 3, 0, Math.PI * 2); ctx.fill(); }
+    else if (id === 'blackout') { ctx.beginPath(); ctx.arc(cxm, cym, 8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(10,16,32,1)'; ctx.beginPath(); ctx.arc(cxm + 4, cym - 2, 7, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
   }
 
   // START button
@@ -965,11 +1053,9 @@ function draw() {
     ctx.restore();
   }
 
-  // v2.1 — BLACKOUT modifier dims the battlefield
-  if (stageMod && stageMod.id === 'blackout') {
-    ctx.fillStyle = 'rgba(2,4,12,' + (stageMod.dim || 0.38) + ')';
-    ctx.fillRect(-30, -30, W + 60, TOP_H + 30);
-  }
+  // v2.1/v2.3 — BLACKOUT modifier dims the battlefield (stage ή weekly)
+  { const bo = modOf('blackout');
+    if (bo) { ctx.fillStyle = 'rgba(2,4,12,' + (bo.dim || 0.38) + ')'; ctx.fillRect(-30, -30, W + 60, TOP_H + 30); } }
 
   // ulti shockwave wavefront ring
   if (shockwave) {
@@ -1308,6 +1394,24 @@ function draw() {
     ctx.font = 'bold 22px system-ui, sans-serif';
     ctx.fillText('TAP TO RESTART', W / 2, H / 2 + 72);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    // GDD v2.3 — SHARE button (emoji grid result)
+    ctx.globalAlpha = 1;
+    const sb = BASE_UI.shareBtn;
+    rr(sb.x, sb.y, sb.w, sb.h, 10);
+    ctx.fillStyle = 'rgba(61,255,143,0.14)'; ctx.fill();
+    ctx.strokeStyle = '#3dff8f'; ctx.lineWidth = 2; ctx.stroke();
+    // share icon: βέλος έξω από κουτί
+    ctx.strokeStyle = '#3dff8f'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(sb.x + 30, sb.y + 30); ctx.lineTo(sb.x + 30, sb.y + 12); ctx.lineTo(sb.x + 22, sb.y + 20); ctx.moveTo(sb.x + 30, sb.y + 12); ctx.lineTo(sb.x + 38, sb.y + 20); ctx.stroke();
+    ctx.strokeRect(sb.x + 20, sb.y + 20, 22, 18);
+    ctx.fillStyle = '#3dff8f'; ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('SHARE', sb.x + sb.w / 2 + 8, sb.y + 42);
+    if (lbShareMsg > 0) {
+      ctx.globalAlpha = Math.min(1, lbShareMsg);
+      ctx.fillStyle = '#ffd000'; ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillText('COPIED!', sb.x + sb.w / 2, sb.y + sb.h + 20);
+      ctx.globalAlpha = 1;
+    }
     // BASE button (go to meta screen)
     ctx.globalAlpha = 1;
     const bb = BASE_UI.overBase;
