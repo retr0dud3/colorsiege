@@ -10,6 +10,7 @@ let cellShake;      // [col][row] timer for locked-tap shake
 let slots;          // per slot: null | 'reserved' | soldier
 let flyers;         // soldiers flying from grid to wall slots
 let merging;        // {color, troops:[{x,y,color}], t}
+let mergeQueue = []; // ουρά από merges που περιμένουν να τελειώσει το τρέχον animation (αλλιώς χάνονται)
 let refillTimer;
 
 function pickKind() {   // GDD v2.3 — είδος soldier με πιθανότητα ανά stage
@@ -128,7 +129,9 @@ function checkMerge() {
           slots[i] = null;
         }
       }
-      merging = { color: key, troops, t: 0, mx: W / 2, my: SLOT_Y - 78 };
+      const m = { color: key, troops, t: 0, mx: W / 2, my: SLOT_Y - 78 };
+      if (merging) mergeQueue.push(m);   // 2ο combo πριν τελειώσει το 1ο animation → μπαίνει στην ουρά, δεν χάνεται
+      else merging = m;
       tutStep = 2;   // GDD v2.3 — tutorial βήμα 3
       sMerge();
       return;

@@ -57,7 +57,7 @@ function reset() {
     }
   }
   spawnTimer = PACING.spawnTimerStart; refillTimer = META.refillEvery; alarmTimer = 0;
-  merging = null;
+  merging = null; mergeQueue = [];
   // v2.0
   stage = 1; phase = 'fight'; stageTimer = 0; warning = 0; warnSiren = 0;
   ultiCharge = 0; ultiCd = 0; shockwave = null; boss = null;
@@ -319,6 +319,7 @@ function update(dt) {
     if (merging.t >= PACING.mergeBoom) {
       superBombBoom(merging);
       merging = null;
+      if (mergeQueue.length) { merging = mergeQueue.shift(); sMerge(); }   // παίξε αμέσως το επόμενο combo από την ουρά
     }
   }
 
@@ -1220,6 +1221,11 @@ function draw() {
     ctx.fillStyle = PALETTE[merging.color];
     ctx.beginPath(); ctx.arc(merging.mx, merging.my, 10 + merging.t * 30, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
+  }
+
+  // troops που περιμένουν στην ουρά merge — φαίνονται ακίνητοι στις θέσεις τους
+  for (const q of mergeQueue) {
+    for (const tr of q.troops) drawSoldierShape(tr.x, tr.y + 16, PALETTE[tr.color], 0.75, true, 0.85, tr.kind, 0);
   }
 
   // flyers + cosmetic trail
