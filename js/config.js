@@ -89,6 +89,9 @@ const PACING = {
 };
 
 // difficulty ramps with `elapsed` and `stage` (declared in game.js, read at runtime)
+// Το boss παίρνει κλιμακούμενη ζημιά όσο ανεβαίνει το stage — αλλιώς από ~stage 20+ το fight κολλάει (π.χ. stage 33: 263 HP vs flat damage)
+function bossDmgMult() { return 1 + Math.max(0, (stage || 1) - 1) * 0.15; }
+
 function difficulty() {
   const st = stage || 1;
   return {

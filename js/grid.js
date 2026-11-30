@@ -145,15 +145,18 @@ function soldierFire(s, dt) {
   if (s.fireCd > 0) return;
   // στόχος: ίδιου χρώματος & πιο κοντά στο wall (max y). Rainbow: οποιοσδήποτε. Shielded: μόνο αν η ασπίδα ταιριάζει.
   // Boss: στόχος ΜΟΝΟ όταν το shield της τρέχουσας φάσης ταιριάζει (αλλιώς οι στρατιώτες «παγώνουν» αν υπάρχει μόνο boss του χρώματός τους)
-  let best = null;
+  let best = null, bossMatch = null;
   for (const e of enemies) {
     if (e.hp <= 0) continue;   // μην στοχεύουμε πτώματα (π.χ. αμέσως μετά από ulti/super bomb)
     let match;
     if (e.type === 'boss') match = s.kind === 'rainbow' ? true : e.shieldColor === s.color;
     else match = s.kind === 'rainbow' ? true
       : (e.color === s.color && (e.type !== 'shielded' || e.shieldColor === s.color));
-    if (match && (!best || e.y > best.y)) best = e;
+    if (!match) continue;
+    if (e.type === 'boss') { if (!bossMatch) bossMatch = e; }   // προτεραιότητα στο boss όταν η ασπίδα ταιριάζει (αλλιώς τα minions τον «πνίγουν»)
+    else if (!best || e.y > best.y) best = e;
   }
+  best = bossMatch || best;
   if (!best) { s.fireCd = PACING.fireWait; return; }
   s.fireCd = PACING.fireCooldown * perkCdMult() * (s.kind === 'sniper' ? SOLDIERS.kinds.sniper.cdMul : 1);   // GDD v2.3 — sniper μισός ρυθμός
   s.ammo--;

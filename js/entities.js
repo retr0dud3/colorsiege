@@ -148,7 +148,7 @@ function projectileTick(dt) {
       const tgt = p.target;
       if (tgt.type === 'boss') {
         if (tgt.shieldColor === p.color) {   // GDD v2.3 — ευάλωτο μόνο στο χρώμα της τρέχουσας φάσης
-          tgt.hp -= perkDmg();
+          tgt.hp -= perkDmg() * bossDmgMult();   // κλιμακούμενη ζημιά ανά stage, αλλιώς τα υψηλά stage κολλάνε
           burst(tgt.x, tgt.y, p.color, 10, 260);
           floater(tgt.x, tgt.y - tgt.r - 10, '1', PALETTE[tgt.shieldColor], 14);
           sBossHit();
@@ -329,7 +329,7 @@ function superBombBoom(m) {
     }
   }
   if (boss && boss.hp > 0 && boss.color === m.color) {   // GDD v2.3 — super bomb στην ευάλωτη φάση
-    boss.hp -= STAGES.bossShieldEvery;
+    boss.hp -= STAGES.bossShieldEvery * bossDmgMult();
     bossPhaseCheck(boss);
     burst(boss.x, boss.y, PALETTE[boss.color], 20, 340);
     sBossHit();

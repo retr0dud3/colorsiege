@@ -266,7 +266,7 @@ function update(dt) {
       if (!shockwave.hit.has(e) && e.y >= shockwave.y - 24) {
         shockwave.hit.add(e);
         if (e.type !== 'boss') e.y -= ULTI.push;
-        e.hp -= META.ultiDmg;   // v2.1 — SHOCK CORE upgrade
+        e.hp -= META.ultiDmg * (e.type === 'boss' ? bossDmgMult() : 1);   // v2.1 SHOCK CORE + κλιμάκωση στο boss ανά stage
         burst(e.x, e.y, '#ffffff', 6, 200);
         burst(e.x, e.y, PALETTE[e.color] || '#ffffff', 6, 200);
         if (e.type === 'boss') bossHit = true;
